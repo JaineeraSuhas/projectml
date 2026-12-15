@@ -2,8 +2,19 @@
 IDCFSS - Report Generator Module
 Generates comprehensive HTML quality reports with before/after comparison.
 """
+import html
 import json
 from typing import Dict, Optional
+
+
+def _e(value) -> str:
+    """Escape anything that came from the uploaded file before it goes into HTML."""
+    return html.escape(str(value), quote=True)
+
+
+def _js_json(value) -> str:
+    """JSON that is safe to place inside a <script> element."""
+    return json.dumps(value).replace('<', '\\u003c').replace('>', '\\u003e').replace('&', '\\u0026')
 
 
 def generate_html_report(
@@ -23,18 +34,18 @@ def generate_html_report(
     missing_before = original_profile.get("missing_cells", 0)
     missing_after = cleaned_profile.get("missing_cells", 0)
 
-    fi_json = json.dumps(feature_importance or {})
-    sf_json = json.dumps(selected_features or [])
+    fi_json = _js_json(feature_importance or {})
+    selected_text = _e(', '.join(str(f) for f in (selected_features or [])))
 
     log_rows = ""
     for entry in cleaning_log:
-        log_rows += f"<tr><td>{entry.get('step','')}</td><td>{entry.get('column','—')}</td><td>{entry.get('strategy','')}</td><td>{entry.get('detail','')}</td></tr>"
+        log_rows += f"<tr><td>{_e(entry.get('step',''))}</td><td>{_e(entry.get('column','—'))}</td><td>{_e(entry.get('strategy',''))}</td><td>{_e(entry.get('detail',''))}</td></tr>"
 
     col_rows = ""
     for col, info in cleaned_profile.get("columns", {}).items():
         col_rows += f"""<tr>
-            <td>{col}</td>
-            <td><span class="badge badge-{info['inferred_type']}">{info['inferred_type']}</span></td>
+            <td>{_e(col)}</td>
+            <td><span class="badge badge-{_e(info['inferred_type'])}">{_e(info['inferred_type'])}</span></td>
             <td>{info['missing']}</td>
             <td>{info['missing_pct']}%</td>
             <td>{info['unique']}</td>
@@ -267,13 +278,13 @@ def generate_html_report(
 
   {'<div class="aesthetic-card"><div class="aesthetic-card-header"><div class="aesthetic-card-title font-disp">FEATURE IMPORTANCE</div><div class="label-small" style="margin-top: 8px;">PREDICTIVE POWER ANALYSIS</div></div><div id="fi-chart"></div></div>' if feature_importance else ''}
   
-  {'<div class="aesthetic-card"><div class="aesthetic-card-header"><div class="aesthetic-card-title font-disp">SELECTED FEATURES</div><div class="label-small" style="margin-top: 8px;">SUBSET FOR MODELING</div></div><p style="font-family: var(--font-sans); font-size: 14px; font-weight: 500;">' + ', '.join(selected_features) + '</p></div>' if selected_features else ''}
+  {'<div class="aesthetic-card"><div class="aesthetic-card-header"><div class="aesthetic-card-title font-disp">SELECTED FEATURES</div><div class="label-small" style="margin-top: 8px;">SUBSET FOR MODELING</div></div><p style="font-family: var(--font-sans); font-size: 14px; font-weight: 500;">' + selected_text + '</p></div>' if selected_features else ''}
 
 <script>
 const perfData = [
-  { label: 'Quality Score', before: {before_score}, after: {after_score} },
-  { label: 'Missing Cells', before: {missing_before}, after: {missing_after} },
-  { label: 'Rows Retained', before: {before_rows}, after: {after_rows} }
+  {{ label: 'Quality Score', before: {before_score}, after: {after_score} }},
+  {{ label: 'Missing Cells', before: {missing_before}, after: {missing_after} }},
+  {{ label: 'Rows Retained', before: {before_rows}, after: {after_rows} }}
 ];
 
 const perfContainer = document.getElementById('perf-chart');
@@ -312,14 +323,15 @@ if (perfContainer) {{
   }}).join('');
 }}
 
+const esc = s => String(s).replace(/[&<>"']/g, c => ({{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}}[c]));
 const fi = {fi_json};
 const container = document.getElementById('fi-chart');
 if (container && Object.keys(fi).length > 0) {{
   const sorted = Object.entries(fi).sort((a,b) => b[1]-a[1]).slice(0,20);
-  const maxVal = sorted[0][1];
+  const maxVal = sorted[0][1] || 1;
   container.innerHTML = sorted.map(([k,v]) => `
     <div class="fi-bar">
-      <span class="fi-label" title="${{k}}">${{k}}</span>
+      <span class="fi-label" title="${{esc(k)}}">${{esc(k)}}</span>
       <div class="fi-track"><div class="fi-fill" style="width:${{Math.round(v/maxVal*100)}}%"></div></div>
       <span class="fi-val">${{v.toFixed(4)}}</span>
     </div>

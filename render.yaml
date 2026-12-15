@@ -1,0 +1,12 @@
+# One-click deploy on Render: New > Blueprint > pick this repo.
+services:
+  - type: web
+    name: idcfss
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+      - key: TRUST_PROXY        # Render puts a proxy in front; use the real client IP for rate limits
+        value: "true"

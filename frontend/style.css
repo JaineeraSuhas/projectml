@@ -529,3 +529,14 @@ body.ready .pull-up {
   /* Tables */
   th, td { padding: 12px 8px; font-size: 12px; }
 }
+
+/* ===== Site footer: privacy + limits ===== */
+.site-footer {
+  display: flex; flex-wrap: wrap; gap: 12px 32px; justify-content: space-between; align-items: center;
+  padding: 28px 48px; margin-top: 64px;
+  border-top: var(--rule);
+  font-family: var(--font-sans); font-size: 11px; letter-spacing: 0.08em; line-height: 1.6;
+  text-transform: uppercase; color: var(--fg-muted);
+}
+.site-footer a { color: var(--fg); text-decoration: underline; text-underline-offset: 3px; }
+@media (max-width: 720px) { .site-footer { padding: 24px 20px; } }

@@ -39,10 +39,10 @@ function tplClean() {
 
   const missingHtml = missingCols.map(([col, i]) => `
     <tr>
-      <td style="font-weight:600">${col}</td>
+      <td style="font-weight:600">${esc(col)}</td>
       <td>${i.missing} (${i.missing_pct}%)</td>
       <td>
-        <select onchange="updateMissing('${col}', this.value)">
+        <select data-col="${esc(col)}" onchange="updateMissing(this.dataset.col, this.value)">
           <option value="none">Ignore</option>
           <option value="mean" ${S.missingConfig[col] === 'mean' ? 'selected' : ''}>Mean Imputation</option>
           <option value="median" ${S.missingConfig[col] === 'median' ? 'selected' : ''}>Median Imputation</option>
@@ -57,17 +57,17 @@ function tplClean() {
 
   const outlierHtml = numCols.filter(([, i]) => i.outlier_count > 0).map(([col, i]) => `
     <tr>
-      <td style="font-weight:600">${col}</td>
+      <td style="font-weight:600">${esc(col)}</td>
       <td>${i.outlier_count} detected</td>
       <td>
         <div style="display:flex; gap:12px;">
-          <select onchange="updateOutlier('${col}', 'method', this.value)" style="width:140px">
+          <select data-col="${esc(col)}" onchange="updateOutlier(this.dataset.col, 'method', this.value)" style="width:140px">
             <option value="none">Ignore</option>
             <option value="iqr" ${(S.outlierConfig[col]?.method || 'iqr') === 'iqr' ? 'selected' : ''}>IQR</option>
             <option value="zscore" ${(S.outlierConfig[col]?.method) === 'zscore' ? 'selected' : ''}>Z-Score</option>
             <option value="isolation_forest" ${(S.outlierConfig[col]?.method) === 'isolation_forest' ? 'selected' : ''}>Iso. Forest</option>
           </select>
-          <select onchange="updateOutlier('${col}', 'action', this.value)" style="width:140px">
+          <select data-col="${esc(col)}" onchange="updateOutlier(this.dataset.col, 'action', this.value)" style="width:140px">
             <option value="cap" ${(S.outlierConfig[col]?.action || 'cap') === 'cap' ? 'selected' : ''}>Cap</option>
             <option value="remove" ${(S.outlierConfig[col]?.action) === 'remove' ? 'selected' : ''}>Remove</option>
           </select>
@@ -78,10 +78,10 @@ function tplClean() {
 
   const encodingHtml = catCols.map(([col, i]) => `
     <tr>
-      <td style="font-weight:600">${col}</td>
+      <td style="font-weight:600">${esc(col)}</td>
       <td>${i.unique} unique</td>
       <td>
-        <select onchange="updateEncoding('${col}', this.value)">
+        <select data-col="${esc(col)}" onchange="updateEncoding(this.dataset.col, this.value)">
           <option value="none" ${!S.encodingConfig[col] || S.encodingConfig[col] === 'none' ? 'selected' : ''}>Keep Original (No Encoding)</option>
           <option value="label" ${S.encodingConfig[col] === 'label' ? 'selected' : ''}>Label Encoding (ML only)</option>
           <option value="onehot" ${S.encodingConfig[col] === 'onehot' ? 'selected' : ''}>One-Hot (ML only)</option>

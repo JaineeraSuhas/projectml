@@ -7,6 +7,7 @@ import numpy as np
 from sklearn.impute import KNNImputer
 from sklearn.experimental import enable_iterative_imputer  # noqa: F401
 from sklearn.impute import IterativeImputer
+from sklearn.preprocessing import StandardScaler
 from typing import Optional
 
 
@@ -39,12 +40,28 @@ class MissingValueHandler:
         return df
 
     def impute_knn(self, df: pd.DataFrame, cols: list, k: int = 5) -> pd.DataFrame:
+        """
+        Fill the given numeric column(s) from the k most similar rows.
+
+        Similarity is measured on ALL numeric columns (standardised first so a
+        large-scale column such as income does not dominate). Only the requested
+        column(s) are written back. With fewer than two usable numeric columns
+        there is nothing to compare, so the median is used instead.
+        """
         df = df.copy()
-        num_cols = [c for c in cols if pd.api.types.is_numeric_dtype(df[c])]
-        if not num_cols:
+        is_num = lambda c: pd.api.types.is_numeric_dtype(df[c]) and not pd.api.types.is_bool_dtype(df[c])
+        targets = [c for c in cols if c in df.columns and is_num(c)]
+        if not targets:
             return df
-        imputer = KNNImputer(n_neighbors=k)
-        df[num_cols] = imputer.fit_transform(df[num_cols])
+        num = [c for c in df.columns if is_num(c) and df[c].notna().any()]
+        for col in targets:
+            if col not in num or len(num) < 2:
+                df[col] = df[col].fillna(df[col].median())
+                continue
+            scaler = StandardScaler()
+            scaled = scaler.fit_transform(df[num])
+            filled = scaler.inverse_transform(KNNImputer(n_neighbors=k).fit_transform(scaled))
+            df[col] = filled[:, num.index(col)]
         return df
 
     def impute_mice(self, df: pd.DataFrame) -> pd.DataFrame:

@@ -19,7 +19,7 @@ function tplFeatures() {
           <td style="width: 40px; color: ${isSelected ? 'var(--fg)' : 'var(--fg-muted)'}; font-weight: 600;">
             ${isSelected ? '✓' : ''}
           </td>
-          <td style="font-weight: 600; color: ${isSelected ? 'var(--fg)' : 'var(--fg-muted)'};">${col}</td>
+          <td style="font-weight: 600; color: ${isSelected ? 'var(--fg)' : 'var(--fg-muted)'};">${esc(col)}</td>
           <td>
             <div style="width: 100%; height: 4px; background: rgba(13,13,13,0.1);">
               <div style="width: ${pct}%; height: 100%; background: ${isSelected ? 'var(--fg)' : 'var(--fg-muted)'};"></div>
@@ -65,7 +65,7 @@ function tplFeatures() {
           <label>Target Variable (Y)</label>
           <select onchange="S.targetColumn = this.value">
             <option value="">-- Select Target (Optional) --</option>
-            ${cols.map(c => `<option value="${c}" ${S.targetColumn===c?'selected':''}>${c}</option>`).join('')}
+            ${cols.map(c => `<option value="${esc(c)}" ${S.targetColumn===c?'selected':''}>${esc(c)}</option>`).join('')}
           </select>
         </div>
         

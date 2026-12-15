@@ -1,39 +1,30 @@
-# Use official Python runtime as base image
-FROM python:3.11-slim
+# IDCFSS - production image (website + API in one container)
+FROM python:3.12-slim
 
-# Set working directory in container
-WORKDIR /app
-
-# Set environment variables
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     PIP_NO_CACHE_DIR=1 \
     ENVIRONMENT=production \
-    HOST=0.0.0.0 \
     PORT=8000
 
-# Install system dependencies
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    gcc \
-    g++ \
-    && rm -rf /var/lib/apt/lists/*
+WORKDIR /app
 
-# Copy requirements first for better caching
 COPY requirements.txt .
+RUN pip install -r requirements.txt
 
-# Install Python dependencies
-RUN pip install --no-cache-dir -r requirements.txt
-
-# Copy application code
-COPY backend/ /app/
+# Keep the repo layout: backend/ and frontend/ side by side (the server looks for ../frontend)
+COPY backend/ /app/backend/
 COPY frontend/ /app/frontend/
 
-# Expose port
+# Do not run as root
+RUN useradd --create-home --uid 10001 app && chown -R app:app /app
+USER app
+WORKDIR /app/backend
+
 EXPOSE 8000
 
-# Health check
-HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 \
-    CMD python -c "import requests; requests.get('http://localhost:8000/health')" || exit 1
+HEALTHCHECK --interval=30s --timeout=5s --start-period=40s --retries=3 \
+    CMD python -c "import os,urllib.request; urllib.request.urlopen('http://127.0.0.1:%s/health' % os.getenv('PORT','8000'), timeout=4)"
 
-# Run the application
-CMD ["python", "-m", "uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]
+# One worker on purpose: sessions are kept in memory (see DEPLOYMENT.md).
+CMD ["sh", "-c", "exec uvicorn main:app --host 0.0.0.0 --port ${PORT:-8000} --workers 1 --proxy-headers --forwarded-allow-ips='*'"]

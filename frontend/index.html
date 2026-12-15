@@ -3,11 +3,18 @@
 <head>
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1.0"/>
-<title>IDCFSS — Intelligent Data Cleaning</title>
+<title>IDCFSS — Intelligent Data Cleaning &amp; Feature Selection</title>
+<meta name="description" content="Upload a CSV or Excel file, fix missing values and outliers, encode and scale it, pick the features that matter, and download the clean dataset plus a reproducible Python pipeline. Free, no sign-up."/>
+<meta name="theme-color" content="#0d0d0d"/>
+<meta property="og:type" content="website"/>
+<meta property="og:title" content="IDCFSS — Intelligent Data Cleaning &amp; Feature Selection"/>
+<meta property="og:description" content="Clean your dataset, select the best features and export a reproducible Python pipeline. Free, no sign-up."/>
+<meta name="twitter:card" content="summary"/>
 <link rel="icon" type="image/jpeg" href="/static/favicon.jpg">
 <link rel="stylesheet" href="/static/style.css"/>
 </head>
 <body>
+<noscript><p style="padding:48px;font-family:sans-serif">IDCFSS needs JavaScript to run. Please enable it and reload the page.</p></noscript>
 <script src="/static/app-loader.js"></script>
 
 <header class="app-bar" id="app-bar">
@@ -29,6 +36,11 @@
 </nav>
 
 <main class="main-content" id="main-content"></main>
+
+<footer class="site-footer">
+  <span>Your file is processed in memory only and deleted after <span id="lim-min">60</span> minutes of inactivity, or when you leave. Limits: <span id="lim-mb">25</span> MB, <span id="lim-rows">100,000</span> rows per file.</span>
+  <a href="https://github.com/JaineeraSuhas/projectml" target="_blank" rel="noopener">Source code</a>
+</footer>
 
 <div class="snackbar-container" id="snackbar-container"></div>
 <div class="loading-overlay" id="loading">
@@ -63,6 +75,13 @@
 
     renderNav();
     render();
+    // show the server's real limits in the footer (falls back to the defaults above)
+    fetch('/health').then(r => r.ok ? r.json() : null).then(h => {
+      if (!h || !h.limits) return;
+      document.getElementById('lim-min').textContent = h.limits.session_minutes;
+      document.getElementById('lim-mb').textContent = h.limits.max_file_mb;
+      document.getElementById('lim-rows').textContent = h.limits.max_rows.toLocaleString();
+    }).catch(() => {});
   });
 </script>
 </body>

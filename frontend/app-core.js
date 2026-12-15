@@ -21,7 +21,9 @@ function getApiBase() {
   return window.location.origin;
 }
 window.addEventListener('scroll',()=>{document.getElementById('app-bar').classList.toggle('scrolled',window.scrollY>4)});
-function snack(msg,type='success'){const icons={success:'✓',error:'✕',info:'ℹ'};const c=document.getElementById('snackbar-container');const el=document.createElement('div');el.className=`snackbar ${type}`;el.innerHTML=`<span class="snack-icon" style="font-size:16px;font-weight:700">${icons[type]}</span><span style="flex:1">${msg}</span>`;c.appendChild(el);setTimeout(()=>{el.style.opacity='0';el.style.transition='opacity .3s';setTimeout(()=>el.remove(),300)},4000)}
+/* Escape anything that came from an uploaded file or the server before it goes into the page. */
+function esc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function snack(msg,type='success'){const icons={success:'✓',error:'✕',info:'ℹ'};const c=document.getElementById('snackbar-container');const el=document.createElement('div');el.className=`snackbar ${type}`;el.innerHTML=`<span class="snack-icon" style="font-size:16px;font-weight:700">${icons[type]}</span><span style="flex:1">${esc(msg)}</span>`;c.appendChild(el);setTimeout(()=>{el.style.opacity='0';el.style.transition='opacity .3s';setTimeout(()=>el.remove(),300)},4000)}
 let loadingInterval = null;
 function showLoading(h='Processing…',b='Please wait'){
   document.getElementById('loading-headline').textContent=h;

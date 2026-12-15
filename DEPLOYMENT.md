@@ -1,216 +1,72 @@
-# IDCFSS Production Deployment Guide
+# Deploying IDCFSS
 
-## Overview
-This guide provides step-by-step instructions for deploying IDCFSS (Intelligent Data Cleaning & Feature Selection System) to a production environment.
+IDCFSS is **one container**: the Python server serves the website and the API on the same address,
+so there is nothing else to host.
 
-## Prerequisites
-- Docker & Docker Compose (recommended)
-- Python 3.9+
-- Git
-- 2GB+ RAM for optimal performance
-- 10GB+ disk space
+## Read this first
 
-## Deployment Options
+* **Run exactly one worker/instance.** Datasets are kept in memory, so a second process would not see
+  the first one's uploads. The Dockerfile, Procfile and `render.yaml` already do this.
+* **Memory:** a pandas DataFrame takes several times its file size. Plan roughly **512 MB RAM** for the
+  defaults (25 MB files, 40 sessions). On a smaller machine lower `MAX_FILE_SIZE` and `MAX_SESSIONS`.
+* **Not Vercel / Netlify.** Serverless functions forget in-memory sessions between requests, and
+  pandas + scikit-learn + XGBoost are too large for their bundle limits. Use a container host.
 
-### Option 1: Docker Deployment (Recommended)
+## Option A — Render (easiest, has a free plan)
 
-#### 1. Clone Repository
+1. Push this repo to GitHub (already done).
+2. On render.com: **New → Blueprint** → pick the repo. It reads `render.yaml`.
+3. Wait for the build. Your site is at `https://idcfss.onrender.com` (or similar).
+
+The free plan sleeps after inactivity; the first visit afterwards takes about a minute to wake up.
+
+## Option B — Railway / any Procfile host
+
+1. New project → deploy from the GitHub repo. `Procfile` and `requirements.txt` are detected.
+2. Add the variable `TRUST_PROXY=true`.
+3. Generate a public domain.
+
+## Option C — Your own server or VPS (Docker)
+
 ```bash
-git clone <repository-url>
-cd idcfss
-```
-
-#### 2. Configure Environment
-```bash
-cp .env.example .env
-# Edit .env with your production settings
-nano .env
-```
-
-#### 3. Build & Run with Docker Compose
-```bash
-docker-compose build
-docker-compose up -d
-```
-
-#### 4. Verify Deployment
-```bash
+git clone https://github.com/JaineeraSuhas/projectml.git && cd projectml
+docker compose up -d --build
 curl http://localhost:8000/health
 ```
 
-#### 5. View Logs
-```bash
-docker-compose logs -f idcfss-api
+Put HTTPS in front. With [Caddy](https://caddyserver.com) this is the whole config
+(set `TRUST_PROXY=true` in `docker-compose.yml` as well):
+
+```
+idcfss.yourdomain.com {
+    reverse_proxy localhost:8000
+    request_body {
+        max_size 30MB
+    }
+}
 ```
 
----
+## Custom domain
 
-### Option 2: Manual Deployment (Linux/macOS)
+Add the domain in your host's dashboard, then create the DNS record it shows (usually a `CNAME`).
+HTTPS certificates are issued automatically by Render and Railway.
 
-#### 1. Install Dependencies
-```bash
-python3 -m venv venv
-source venv/bin/activate  # On Windows: venv\Scripts\activate
-pip install -r requirements.txt
-```
+## Checking that it works
 
-#### 2. Configure Environment
-```bash
-cp .env.example .env
-export $(cat .env | xargs)  # Load environment variables
-```
-
-#### 3. Run Backend
-```bash
-cd backend
-uvicorn main:app --host 0.0.0.0 --port 8000
-```
-
-#### 4. Access Frontend
-- Open `http://localhost:8000` in your browser
-
----
-
-### Option 3: Cloud Deployment (Vercel/Heroku)
-
-#### Vercel Deployment
-1. Push code to GitHub
-2. Connect repository to Vercel
-3. Configure build settings:
-   - Framework: None
-   - Build Command: `pip install -r requirements.txt`
-   - Output Directory: `.`
-4. Deploy
-
-#### Heroku Deployment
-```bash
-heroku create idcfss-app
-git push heroku main
-```
-
----
-
-## Production Configuration
-
-### Environment Variables (from .env.example)
-
-| Variable | Default | Description |
-|----------|---------|-------------|
-| ENVIRONMENT | production | deployment environment |
-| LOG_LEVEL | INFO | logging level (DEBUG, INFO, WARNING, ERROR) |
-| HOST | 0.0.0.0 | server host |
-| PORT | 8000 | server port |
-| ALLOWED_ORIGINS | * | CORS allowed origins |
-| SESSION_TIMEOUT | 3600 | session timeout (seconds) |
-| MAX_SESSIONS | 100 | max concurrent sessions |
-| MAX_ROWS | 100000 | max dataset rows |
-| MAX_FILE_SIZE | 100 | max file size (MB) |
-
-### Security Checklist
-
-- [ ] Update `ALLOWED_ORIGINS` to specific domains
-- [ ] Set `LOG_LEVEL` to `INFO` or `WARNING`
-- [ ] Enable HTTPS (use reverse proxy like Nginx)
-- [ ] Set strong `SESSION_TIMEOUT`
-- [ ] Configure firewall rules
-- [ ] Enable CORS selectively
-- [ ] Use environment-specific credentials
-- [ ] Monitor API usage and error rates
-
----
-
-## Monitoring & Maintenance
-
-### Health Check
-```bash
-curl http://your-domain.com/health
-```
-
-### View Logs
-```bash
-docker-compose logs --tail=100 idcfss-api
-```
-
-### Backup Sessions
-Sessions are stored in-memory. For persistence, consider adding database support.
-
-### Resource Cleanup
-- Sessions expire after `SESSION_TIMEOUT` seconds
-- Automatic cleanup of old sessions
-- Monitor memory usage for long-running deployments
-
----
-
-## Performance Optimization
-
-1. **Use Nginx as Reverse Proxy**
-   ```nginx
-   location / {
-       proxy_pass http://localhost:8000;
-       proxy_set_header Host $host;
-       proxy_set_header X-Real-IP $remote_addr;
-   }
-   ```
-
-2. **Enable Gzip Compression**
-   - Already enabled for streaming responses
-
-3. **Use CDN for Frontend**
-   - Static files (CSS, JS) can be cached
-
-4. **Database Integration** (Future)
-   - Add PostgreSQL for session persistence
-   - Cache frequently used computations
-
----
+* `GET /health` returns `{"status": "healthy", ...}` and the active limits.
+* Open the site, click a sample dataset and go through all five steps.
+* Logs show one line per upload, clean and export (no file contents).
 
 ## Troubleshooting
 
-### Container won't start
-```bash
-docker-compose logs idcfss-api
-docker-compose ps
-```
+| Symptom | Likely cause |
+|---|---|
+| Upload says "Too many requests" | You hit the rate limit. Behind a proxy set `TRUST_PROXY=true`, otherwise everyone shares one limit. |
+| "Session not found or expired" | The dataset was idle past `SESSION_TIMEOUT`, or the server restarted or has several workers. |
+| Out-of-memory restarts | Lower `MAX_FILE_SIZE`, `MAX_ROWS` and `MAX_SESSIONS`, or use a bigger instance. |
+| Page loads but is unstyled | The `frontend/` folder was not copied next to `backend/` (or set `FRONTEND_DIR`). |
 
-### Out of memory errors
-- Reduce `MAX_SESSIONS`
-- Reduce `SESSION_TIMEOUT`
-- Implement database persistence
+## Growing beyond one instance
 
-### CORS errors
-- Update `ALLOWED_ORIGINS` in .env
-- Check browser console for details
-
-### Slow performance
-- Monitor CPU/memory usage
-- Profile API endpoints
-- Consider adding caching layer
-
----
-
-## Scaling for Production
-
-1. **Load Balancing**
-   - Deploy multiple instances behind load balancer
-   - Use Docker Swarm or Kubernetes
-
-2. **Database Persistence**
-   - Migrate from in-memory to PostgreSQL/MongoDB
-   - Implement session persistence
-
-3. **Caching Layer**
-   - Add Redis for session caching
-   - Cache profiler results
-
-4. **Message Queue**
-   - Use Celery + Redis for background tasks
-   - Process large datasets asynchronously
-
----
-
-## Support & Resources
-
-- API Documentation: `http://your-domain.com/docs`
-- GitHub Repository: [Link]
-- Issues: [GitHub Issues]
-- Email: support@idcfss.com
+Move sessions out of memory (Redis for the metadata, object storage for the data frames), then run
+several workers behind a load balancer. Until then, a single instance comfortably serves many users.

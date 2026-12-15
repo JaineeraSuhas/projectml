@@ -512,14 +512,14 @@ function tplProfile() {
   const colRows = Object.entries(p.columns).map(([col, info]) => {
     const statsHtml = info.stats ? 
       `<span>M=${info.stats.mean} S=${info.stats.std}</span>` : 
-      `<span class="text-muted">${Object.keys(info.top_values || {}).slice(0, 3).join(', ')}</span>`;
+      `<span class="text-muted">${esc(Object.keys(info.top_values || {}).slice(0, 3).join(', '))}</span>`;
     
     const outlierHtml = info.inferred_type === 'numeric' ? 
       `<span>${info.outlier_count || 0}</span>` : 
       `<span class="text-muted">—</span>`;
       
     return `<tr>
-      <td><span style="font-weight:600">${col}</span></td>
+      <td><span style="font-weight:600">${esc(col)}</span></td>
       <td><span style="text-transform:uppercase; font-size:10px; letter-spacing:0.1em;">${info.inferred_type}</span></td>
       <td>${info.missing > 0 ? `<span>${info.missing} (${info.missing_pct}%)</span>` : '<span class="text-muted">NONE</span>'}</td>
       <td style="font-size:12px">${info.unique}</td>
@@ -531,7 +531,7 @@ function tplProfile() {
   const previewRows = S.preview.slice(0, 10).map(row => 
     `<tr>${S.columns.map(c => {
       const v = row[c];
-      return v == null || v === '' ? `<td class="text-muted">null</td>` : `<td>${String(v).slice(0, 30)}</td>`;
+      return v == null || v === '' ? `<td class="text-muted">null</td>` : `<td>${esc(String(v).slice(0, 30))}</td>`;
     }).join('')}</tr>`
   ).join('');
 
@@ -539,7 +539,7 @@ function tplProfile() {
     <div style="display:flex; justify-content:space-between; align-items:flex-end; margin-bottom:48px;">
       <div>
         <h2 class="font-disp" style="font-size:48px;">DATASET PROFILE</h2>
-        <div class="label-small">${S.filename} — AUTOMATIC QUALITY ANALYSIS</div>
+        <div class="label-small">${esc(S.filename)} — AUTOMATIC QUALITY ANALYSIS</div>
       </div>
       <button class="btn" onclick="advance()">CONFIGURE CLEANING</button>
     </div>
@@ -587,7 +587,7 @@ function tplProfile() {
       <div class="table-wrap">
         <table>
           <thead>
-            <tr>${S.columns.map(c => `<th>${c}</th>`).join('')}</tr>
+            <tr>${S.columns.map(c => `<th>${esc(c)}</th>`).join('')}</tr>
           </thead>
           <tbody>${previewRows}</tbody>
         </table>
