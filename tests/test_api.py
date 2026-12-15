@@ -76,6 +76,31 @@ def test_website_and_health(client):
     assert limits["max_file_mb"] == main.MAX_FILE_SIZE_MB
 
 
+def test_website_files_are_versioned_so_an_old_script_cannot_meet_a_new_page(client):
+    """A visitor's browser may hold old copies of scripts; the page must ask for new addresses."""
+    import re
+    html = client.get("/").text
+    refs = re.findall(r'(?:src|href)="(/static/[^"]+)"', html)
+    assert refs and all(f"?v={main.ASSET_VERSION}" in r for r in refs), refs
+    assert "app-samples" not in html
+    for ref in refs:
+        resp = client.get(ref)
+        assert resp.status_code == 200, ref
+        assert resp.headers["cache-control"] == "no-cache"                    # re-checked every time, never trusted blindly
+        assert "etag" in resp.headers
+
+
+def test_the_version_changes_when_a_website_file_changes(tmp_path, monkeypatch):
+    (tmp_path / "index.html").write_text('<script src="/static/a.js"></script>')
+    (tmp_path / "a.js").write_text("one")
+    monkeypatch.setattr(main, "FRONTEND_DIR", tmp_path)
+    first = main._asset_version()
+    (tmp_path / "a.js").write_text("two")
+    assert main._asset_version() != first
+    monkeypatch.setattr(main, "ASSET_VERSION", first)
+    assert f"/static/a.js?v={first}" in main.render_index()
+
+
 def test_security_headers(client):
     r = client.get("/health")
     assert r.headers["x-content-type-options"] == "nosniff"

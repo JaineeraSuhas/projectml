@@ -190,3 +190,23 @@ def test_opening_screen_explains_the_website_instead_of_offering_samples(page):
     page.wait_for_selector("#test-action-btn", state="visible")
     assert "choose a file" in page.inner_text("#test-action-btn").lower()
     assert "free, no sign-up" in page.evaluate("window.testimonialsData[11].quote").lower()
+
+
+def test_a_visitor_with_old_cached_scripts_still_gets_a_working_page(browser, server):
+    """Regression: a browser that kept an old script (still asking for removed sample datasets) crashed the page.
+
+    Old copies live at the plain script addresses. The page now asks for versioned addresses
+    (?v=...), so an old copy at the plain address can no longer be used."""
+    ctx = browser.new_context(viewport={"width": 1280, "height": 900})
+    pg = ctx.new_page()
+    errors = []
+    pg.on("pageerror", lambda e: errors.append(str(e)))
+    stale = "SAMPLES.map(s => s); throw new Error('an old cached copy was used');"
+    for name in ("app-steps-01.js", "app-core.js", "app-extras.js", "config.js"):
+        pg.route(f"**/static/{name}", lambda route: route.fulfill(status=200, content_type="text/javascript", body=stale))
+    pg.goto(server)
+    pg.wait_for_selector("#intro-loader", state="detached", timeout=60000)
+    pg.wait_for_selector("#test-quote .test-word")
+    assert errors == [], errors
+    assert pg.evaluate("typeof S === 'object' && typeof tplUpload === 'function'")
+    ctx.close()

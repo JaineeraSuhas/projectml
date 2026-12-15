@@ -8,10 +8,12 @@ single worker process (see DEPLOYMENT.md).
 """
 import asyncio
 import gzip
+import hashlib
 import io
 import json
 import logging
 import os
+import re
 import sys
 import threading
 import time
@@ -233,12 +235,35 @@ async def protect(request: Request, call_next):
     if path.startswith(_API_PREFIXES):
         response.headers.setdefault("Cache-Control", "no-store")
     elif path.startswith("/static"):
-        response.headers.setdefault("Cache-Control", "public, max-age=3600")
+        response.headers.setdefault("Cache-Control", "no-cache")      # always re-check (a cheap 304 when unchanged)
     return response
 
 
 if FRONTEND_DIR.is_dir():
     app.mount("/static", StaticFiles(directory=str(FRONTEND_DIR)), name="static")
+
+
+def _asset_version() -> str:
+    """A short fingerprint of every website file. It changes whenever any file changes."""
+    digest = hashlib.sha1()
+    if FRONTEND_DIR.is_dir():
+        for path in sorted(p for p in FRONTEND_DIR.rglob("*") if p.is_file()):
+            digest.update(str(path.relative_to(FRONTEND_DIR)).encode())
+            digest.update(path.read_bytes())
+    return digest.hexdigest()[:10]
+
+
+ASSET_VERSION = _asset_version()
+_STATIC_REF = re.compile(r'((?:src|href)="/static/[^"?#]+)"')
+
+
+def render_index() -> str:
+    """index.html with ?v=<fingerprint> on every script and style address.
+
+    A browser that kept an old copy of a script then asks for a different address and fetches the new
+    one, so an old script can never be mixed with a newer page."""
+    html = (FRONTEND_DIR / "index.html").read_text(encoding="utf-8")
+    return _STATIC_REF.sub(lambda m: f'{m.group(1)}?v={ASSET_VERSION}"', html)
 
 
 def df_to_safe_dict(df: pd.DataFrame) -> list:
@@ -352,9 +377,8 @@ def health_check():
 @app.get("/")
 def root():
     """Serve the website."""
-    index_file = FRONTEND_DIR / "index.html"
-    if index_file.exists():
-        return FileResponse(str(index_file), headers={"Cache-Control": "no-cache"})
+    if (FRONTEND_DIR / "index.html").exists():
+        return HTMLResponse(render_index(), headers={"Cache-Control": "no-cache"})
     return {"status": "ok", "service": "IDCFSS API", "environment": ENVIRONMENT}
 
 
