@@ -13,5 +13,7 @@ jobs:
           cache: pip
           cache-dependency-path: requirements-dev.txt
       - run: pip install -r requirements-dev.txt
-      - run: pytest -q
-
+      - name: Install the browser used by the end-to-end tests
+        run: playwright install --with-deps chromium
+      - name: Unit, API and browser tests
+        run: pytest -q

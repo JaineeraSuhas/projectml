@@ -7,7 +7,12 @@ function autoConfig() {
   S.encodingConfig = {};
   S.scalingConfig = { method: 'standard', columns: [] };
   
+  S.datetimeCols = [];
+  S.textConfig = {};
+  S.dropDuplicates = true;
   Object.entries(p.columns).forEach(([col, info]) => {
+    if (info.inferred_type === 'datetime') S.datetimeCols.push(col);
+    if (info.inferred_type === 'text') S.textConfig[col] = 'basic';
     if (info.missing > 0) {
       if (info.inferred_type === 'numeric') S.missingConfig[col] = info.missing_pct > 30 ? 'drop_column' : 'median';
       else S.missingConfig[col] = info.missing_pct > 30 ? 'drop_column' : 'mode';
@@ -99,7 +104,7 @@ function tplClean() {
       </div>
       <button class="btn" onclick="executeCleaning()">APPLY CLEANING</button>
     </div>
-    
+    ${cleanToolbar()}
     <hr class="rule" style="margin-bottom:48px;">
 
     <div class="aesthetic-card mb-32">
@@ -126,6 +131,9 @@ function tplClean() {
       ` : `<div class="text-muted" style="padding: 16px 0;">NO SIGNIFICANT OUTLIERS DETECTED.</div>`}
     </div>
 
+    ${cleanDuplicatesCard()}
+    ${cleanDatesTextCards()}
+
     <div class="aesthetic-card mb-32">
       <div class="aesthetic-card-header">
         <div class="aesthetic-card-title">CATEGORICAL ENCODING</div>
@@ -144,7 +152,7 @@ function tplClean() {
         <div class="aesthetic-card-subtitle">FOR ML ONLY — EXPORTED FILE KEEPS ORIGINAL NUMERIC VALUES</div>
       </div>
       <div style="padding: 16px 0;">
-        <select onchange="S.scalingConfig.method = this.value" style="max-width:300px">
+        <select onchange="setScalingMethod(this.value)" style="max-width:300px">
           <option value="none" ${S.scalingConfig.method === 'none' ? 'selected' : ''}>No Scaling</option>
           <option value="standard" ${S.scalingConfig.method === 'standard' ? 'selected' : ''}>Standard Scaler (Mean 0, Var 1)</option>
           <option value="minmax" ${S.scalingConfig.method === 'minmax' ? 'selected' : ''}>MinMax Scaler (0 to 1)</option>
@@ -173,6 +181,8 @@ async function executeCleaning() {
         encoding: S.encodingConfig,
         scaling: S.scalingConfig,
         drop_duplicates: S.dropDuplicates,
+        datetime: S.datetimeCols,
+        text: S.textConfig,
         target_column: S.targetColumn
       }
     };
@@ -190,6 +200,7 @@ async function executeCleaning() {
     S.cleanedColumns = d.columns;
     S.cleanedPreview = d.preview;
     S.cleaningLog = d.cleaning_log;
+    S.split = null; S.baseline = null; S.compareCol = null; S.featureImportance = {}; S.selectedFeatures = [];
     
     hideLoading();
     snack(`Dataset cleaned successfully`);

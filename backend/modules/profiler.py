@@ -2,10 +2,19 @@
 IDCFSS - Data Profiler Module
 Generates comprehensive dataset quality statistics and profile.
 """
-import pandas as pd
-import numpy as np
 import json
 import math
+import re
+
+import numpy as np
+import pandas as pd
+
+COLUMN_TYPES = ('numeric', 'categorical', 'datetime', 'text')
+
+# Strings that look like dates (2026-12-15, 15/12/2026, 15 Dec 2026, Dec 15, 2026 ... optionally with a time)
+_DATE_RE = re.compile(
+    r'^\s*(\d{4}[-/.]\d{1,2}[-/.]\d{1,2}|\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}|\d{1,2}[ -][A-Za-z]{3,9}[ -,]+\d{2,4}|[A-Za-z]{3,9} \d{1,2},? \d{4})'
+    r'([ T]\d{1,2}:\d{2}(:\d{2})?.*)?\s*$')
 
 def safe_float(val, default=0.0):
     try:
@@ -17,8 +26,10 @@ def safe_float(val, default=0.0):
         return default
 
 class DataProfiler:
-    def __init__(self, df: pd.DataFrame):
+    def __init__(self, df: pd.DataFrame, overrides: dict = None):
         self.df = df.copy()
+        # {column: 'numeric' | 'categorical' | 'datetime' | 'text'} chosen by the user
+        self.overrides = {c: t for c, t in (overrides or {}).items() if t in COLUMN_TYPES}
 
     def get_profile(self) -> dict:
         df = self.df
@@ -50,15 +61,16 @@ class DataProfiler:
 
         result = {
             "dtype": dtype,
-            "inferred_type": self._infer_type(series),
+            "inferred_type": self._infer_type(series, col),
+            "type_overridden": col in self.overrides,
             "missing": missing,
             "missing_pct": missing_pct,
             "unique": int(series.nunique()),
             "unique_pct": round(100 * series.nunique() / len(series), 2) if len(series) > 0 else 0,
         }
 
-        inferred = self._infer_type(series)
-        if inferred == "numeric":
+        inferred = result["inferred_type"]
+        if inferred == "numeric" and pd.api.types.is_numeric_dtype(series):
             # Ensure we are working with float for statistical operations to avoid numpy boolean issues
             num_series = series.dropna().astype(float)
             desc = num_series.describe()
@@ -82,14 +94,41 @@ class DataProfiler:
 
         return result
 
-    def _infer_type(self, series: pd.Series) -> str:
+    def _infer_type(self, series: pd.Series, col=None) -> str:
+        if col is not None and col in self.overrides:
+            return self.overrides[col]
         if pd.api.types.is_bool_dtype(series):
             return "categorical"  # Treat booleans as categorical to avoid confusion in stats
         if pd.api.types.is_numeric_dtype(series):
             return "numeric"
         if pd.api.types.is_datetime64_any_dtype(series):
             return "datetime"
+        values = series.dropna().astype(str)
+        if values.empty:
+            return "categorical"
+        if self._looks_like_dates(values):
+            return "datetime"
+        if self._looks_like_text(values):
+            return "text"
         return "categorical"
+
+    @staticmethod
+    def _looks_like_dates(values: pd.Series) -> bool:
+        sample = values.head(200)
+        if sample.map(lambda v: bool(_DATE_RE.match(v))).mean() < 0.9:
+            return False
+        try:
+            parsed = pd.to_datetime(sample, errors="coerce", format="mixed")
+        except (TypeError, ValueError):
+            parsed = pd.to_datetime(sample, errors="coerce")
+        return bool(parsed.notna().mean() >= 0.9)
+
+    @staticmethod
+    def _looks_like_text(values: pd.Series) -> bool:
+        """Free text: several words per value and mostly different from row to row."""
+        sample = values.head(500)
+        words = sample.str.split().str.len()
+        return bool(words.mean() >= 4 and sample.nunique() / len(sample) >= 0.5)
 
     def _compute_quality_score(self, df, missing_cells, total_cells, duplicate_rows) -> float:
         score = 100.0

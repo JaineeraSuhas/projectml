@@ -59,3 +59,15 @@ Not all columns in your dataset are actually useful for making predictions. In f
 4.  **Execute**: The system will discard the useless columns and output your finalized, perfectly optimized dataset.
 
 **After Feature Selection**, your data is fully prepared. You can now download the clean CSV, view the final Data Quality Report, and export the Python code pipeline!
+
+---
+
+## 4. Newer options
+
+* **Change a column's type.** On the Profile screen every column has a TYPE menu. A ZIP code or an ID looks like a number but is really a label: set it to *categorical* so it is not averaged or scaled. A column of dates stored as text can be set to *datetime*.
+* **Date columns.** Turned into year, month, day, weekday, weekend (and hour if the dates have times) for ML only. Your downloaded file keeps the original dates.
+* **Free text columns.** Turned into length and word count, optionally with the 20 most telling words (TF-IDF), for ML only.
+* **Duplicate rows.** A switch removes exact duplicate rows (on by default).
+* **Undo / redo and saved settings.** Every change can be undone (Ctrl+Z / Ctrl+Y). *Save settings* writes your choices to a file; *Load settings* applies them to another dataset with the same column names.
+* **Train/test split.** Rows are split first and the cleaning rules are learned from the training rows only, so the test rows give an honest score. *Weight the rare class* helps a model notice a rare outcome; *repeat rare rows* / *drop common rows* balance the training rows only.
+* **Baseline model.** A quick random forest (or linear model) scored on the test rows, next to "always guess the common class" (or the average). If your model barely beats that guess, more cleaning or better columns will help more than a fancier model.

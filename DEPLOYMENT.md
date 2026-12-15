@@ -85,12 +85,26 @@ uvicorn main:app --host 0.0.0.0 --port $PORT --workers 1 --proxy-headers
 
 Leave `frontend/config.js` empty and open the server's address. This is also how you run it locally.
 
+## Running more than one copy (scaling)
+
+By default datasets live in the server's memory, so run **one** instance. To run several workers or several
+copies, move the datasets somewhere they can all reach, with one setting:
+
+| `SESSION_BACKEND` | Use it when | Also set |
+|---|---|---|
+| `memory` (default) | One instance, simplest and fastest | nothing |
+| `disk` | Several workers on one machine, or you want sessions to survive a restart | `SESSION_DIR` (a folder all workers share) |
+| `redis` | Several machines/containers behind a load balancer | `REDIS_URL` (Render Key Value, Upstash, Railway Redis, ...) |
+
+Then you can raise the worker count, for example `--workers 4`. Rate limits are counted per copy.
+The disk and Redis backends keep each dataset until it expires, so size the disk or Redis accordingly.
+
 ## Rules for the backend
 
-* **Run exactly one worker/instance.** Datasets live in memory; a second process would not see them.
-* **Memory:** plan about 512 MB RAM for the defaults (25 MB files, 40 sessions). On a smaller machine,
-  lower `MAX_FILE_SIZE` and `MAX_SESSIONS` (see the settings table in the README).
-* To scale beyond one instance, move sessions out of memory (Redis plus object storage).
+* **Memory:** a pandas DataFrame takes several times its file size. Plan roughly **512 MB RAM** for the defaults
+  (25 MB files, 40 sessions). On a smaller machine lower `MAX_FILE_SIZE`, `MAX_MEMORY_MB` and `MAX_SESSIONS`.
+* **Larger files:** compressed uploads (`.csv.gz`, `.zip`) let people send up to `MAX_UNCOMPRESSED_MB` of data
+  through the `MAX_FILE_SIZE` limit. Raise `MAX_MEMORY_MB` only together with the instance's RAM.
 
 ## Troubleshooting
 
@@ -99,5 +113,5 @@ Leave `frontend/config.js` empty and open the server's address. This is also how
 | Website loads but upload fails right away | `frontend/config.js` still empty, or `ALLOWED_ORIGINS` does not match your Vercel address exactly (no trailing slash). |
 | First click takes a minute | The free Render plan was asleep. |
 | "Too many requests" | Rate limit. On Render keep `TRUST_PROXY=true`. |
-| "Session not found or expired" | Idle longer than `SESSION_TIMEOUT`, or the backend restarted or runs several workers. |
+| "Session not found or expired" | Idle longer than `SESSION_TIMEOUT`, or the backend restarted, or several workers run with `SESSION_BACKEND=memory`. |
 | Out-of-memory restarts | Lower `MAX_FILE_SIZE`, `MAX_ROWS`, `MAX_SESSIONS`, or use a bigger instance. |

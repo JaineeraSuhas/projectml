@@ -7,6 +7,7 @@ Serves the website (frontend/) and the JSON API. Sessions live in memory, so run
 single worker process (see DEPLOYMENT.md).
 """
 import asyncio
+import gzip
 import io
 import json
 import logging
@@ -16,6 +17,7 @@ import threading
 import time
 import traceback
 import uuid
+import zipfile
 from collections import defaultdict, deque
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta
@@ -32,13 +34,17 @@ from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 
 from modules.encoder import CategoricalEncoder
+from modules import ml_tools
+from modules.export_safety import spreadsheet_safe
 from modules.feature_selector import FeatureSelector
 from modules.missing_handler import MissingValueHandler
 from modules.outlier_detector import OutlierDetector
+from modules.pipeline_engine import IDCFSSPipeline
 from modules.pipeline_exporter import PipelineExporter
-from modules.profiler import DataProfiler
+from modules.profiler import COLUMN_TYPES, DataProfiler
 from modules.report_generator import generate_html_report
 from modules.scaler import FeatureScaler
+from modules.session_store import MemoryStore, make_store
 
 
 # ===== CONFIGURATION =====
@@ -57,6 +63,11 @@ MAX_FILE_SIZE = MAX_FILE_SIZE_MB * 1024 * 1024
 MAX_SESSIONS = _env_int("MAX_SESSIONS", 40)
 MAX_ROWS = _env_int("MAX_ROWS", 100000)
 MAX_COLS = _env_int("MAX_COLS", 500)
+MAX_MEMORY_MB = _env_int("MAX_MEMORY_MB", 400)               # in-memory size of one dataset
+MAX_UNCOMPRESSED_MB = _env_int("MAX_UNCOMPRESSED_MB", 150)   # for .gz / .zip uploads
+SESSION_BACKEND = os.getenv("SESSION_BACKEND", "memory")     # memory | disk | redis
+SESSION_DIR = os.getenv("SESSION_DIR") or None
+REDIS_URL = os.getenv("REDIS_URL") or None
 RATE_LIMIT_PER_MIN = _env_int("RATE_LIMIT_PER_MIN", 120)     # API calls per IP per minute
 UPLOAD_LIMIT_PER_MIN = _env_int("UPLOAD_LIMIT_PER_MIN", 10)  # uploads per IP per minute
 TRUST_PROXY = os.getenv("TRUST_PROXY", "false").lower() in ("1", "true", "yes")
@@ -80,45 +91,44 @@ FRONTEND_DIR = next(
     _HERE.parent / "frontend",
 )
 
-# ===== SESSIONS (in memory) =====
-sessions: Dict[str, Dict[str, Any]] = {}
+# ===== SESSIONS =====
+# Where datasets live while someone works on them (memory by default, see modules/session_store.py).
+store = make_store(SESSION_BACKEND, SESSION_DIR, REDIS_URL, SESSION_TIMEOUT)
+sessions = store.data if isinstance(store, MemoryStore) else {}   # live dict for the memory backend
 sessions_lock = threading.RLock()
-
-
-def _last_seen(data: Dict[str, Any]) -> datetime:
-    return data.get("last_access") or data.get("created_at") or datetime.now()
 
 
 def cleanup_expired_sessions() -> int:
     """Remove sessions that have been idle longer than SESSION_TIMEOUT."""
-    cutoff = datetime.now() - timedelta(seconds=SESSION_TIMEOUT)
-    with sessions_lock:
-        expired = [sid for sid, data in sessions.items() if _last_seen(data) < cutoff]
-        for sid in expired:
-            del sessions[sid]
-    if expired:
-        logger.info("Cleaned up %d expired session(s)", len(expired))
-    return len(expired)
+    removed = store.cleanup(SESSION_TIMEOUT)
+    if removed:
+        logger.info("Cleaned up %d expired session(s)", removed)
+    return removed
 
 
 def check_session_limit() -> None:
     """Make room for a new session; drop the least recently used one if still full."""
     with sessions_lock:
-        if len(sessions) >= MAX_SESSIONS:
+        if store.count() >= MAX_SESSIONS:
             cleanup_expired_sessions()
-        if len(sessions) >= MAX_SESSIONS:
-            oldest = min(sessions, key=lambda k: _last_seen(sessions[k]))
-            del sessions[oldest]
+        if store.count() >= MAX_SESSIONS:
+            store.evict_oldest()
             logger.warning("Session limit reached; dropped least recently used session")
 
 
 def get_session(session_id: Any) -> Dict[str, Any]:
     """Return a session (and mark it as used) or raise 404."""
-    with sessions_lock:
-        if not isinstance(session_id, str) or session_id not in sessions:
-            raise HTTPException(status_code=404, detail="Session not found or expired. Please upload your file again.")
-        sessions[session_id]["last_access"] = datetime.now()
-        return sessions[session_id]
+    session = store.get(session_id) if isinstance(session_id, str) else None
+    if session is None:
+        raise HTTPException(status_code=404, detail="Session not found or expired. Please upload your file again.")
+    session["last_access"] = datetime.now()
+    return session
+
+
+def commit(session_id: str, session: Dict[str, Any]) -> None:
+    """Save changes made to a session (a no-op for the memory backend, needed for disk/redis)."""
+    session["last_access"] = datetime.now()
+    store.put(session_id, session)
 
 
 async def _janitor():
@@ -144,7 +154,7 @@ async def lifespan(_app: FastAPI):
 app = FastAPI(
     title="IDCFSS API",
     description="Intelligent Data Cleaning & Feature Selection System",
-    version="1.1.0",
+    version="2.0.0",
     lifespan=lifespan,
 )
 
@@ -262,8 +272,37 @@ class UploadError(ValueError):
     """A problem with the uploaded file that is safe and useful to show to the user."""
 
 
+UPLOAD_EXTENSIONS = (".csv", ".xlsx", ".xls", ".csv.gz", ".gz", ".zip")
+
+
+def _decompress(content: bytes, name: str):
+    """Unpack .gz / .zip uploads with a hard cap so a 'zip bomb' cannot exhaust memory."""
+    limit = MAX_UNCOMPRESSED_MB * 1024 * 1024
+    too_big = UploadError(f"The file is larger than {MAX_UNCOMPRESSED_MB} MB once unpacked.")
+    if name.endswith(".gz"):
+        with gzip.GzipFile(fileobj=io.BytesIO(content)) as fh:
+            data = fh.read(limit + 1)
+        if len(data) > limit:
+            raise too_big
+        return data, name[:-3] if name[:-3].endswith((".csv", ".xlsx", ".xls")) else name[:-3] + ".csv"
+    with zipfile.ZipFile(io.BytesIO(content)) as zf:
+        files = [i for i in zf.infolist() if not i.is_dir() and not i.filename.startswith("__MACOSX")
+                 and i.filename.lower().endswith((".csv", ".xlsx", ".xls"))]
+        if len(files) != 1:
+            raise UploadError("The zip file must contain exactly one CSV or Excel file.")
+        if files[0].file_size > limit:
+            raise too_big
+        with zf.open(files[0]) as fh:
+            data = fh.read(limit + 1)
+        if len(data) > limit:
+            raise too_big
+        return data, files[0].filename.lower()
+
+
 def load_dataframe(content: bytes, filename: str) -> pd.DataFrame:
     name = filename.lower()
+    if name.endswith((".gz", ".zip")):
+        content, name = _decompress(content, name)
     if name.endswith(".csv"):
         try:
             df = pd.read_csv(io.BytesIO(content))
@@ -272,11 +311,14 @@ def load_dataframe(content: bytes, filename: str) -> pd.DataFrame:
     elif name.endswith((".xlsx", ".xls")):
         df = pd.read_excel(io.BytesIO(content))
     else:
-        raise UploadError("Only CSV and Excel files are supported")
+        raise UploadError("Only CSV, Excel, .csv.gz and .zip files are supported")
 
     if len(df) > MAX_ROWS:
         raise UploadError(f"Dataset exceeds the maximum of {MAX_ROWS:,} rows. Please upload a smaller dataset.")
-
+    mem_mb = df.memory_usage(deep=True).sum() / 1024 / 1024
+    if mem_mb > MAX_MEMORY_MB:
+        raise UploadError(f"This dataset needs about {mem_mb:,.0f} MB of memory; this server allows {MAX_MEMORY_MB} MB. "
+                          "Try a sample of the rows or fewer columns.")
     return df
 
 
@@ -288,12 +330,14 @@ def health_check():
         "status": "healthy",
         "environment": ENVIRONMENT,
         "version": app.version,
-        "sessions_active": len(sessions),
+        "sessions_active": store.count(),
+        "session_backend": store.name,
         "limits": {
             "max_file_mb": MAX_FILE_SIZE_MB,
             "max_rows": MAX_ROWS,
             "max_columns": MAX_COLS,
             "session_minutes": SESSION_TIMEOUT // 60,
+            "accepts": ["csv", "xlsx", "xls", "csv.gz", "zip"],
         },
         "timestamp": datetime.now().isoformat(),
     }
@@ -331,8 +375,8 @@ async def upload_dataset(file: UploadFile = File(...)):
             raise HTTPException(status_code=400, detail="No filename provided")
         
         filename = file.filename
-        if not filename.lower().endswith(('.csv', '.xlsx', '.xls')):
-            raise HTTPException(status_code=400, detail="Only CSV and Excel files are supported")
+        if not filename.lower().endswith(UPLOAD_EXTENSIONS):
+            raise HTTPException(status_code=400, detail="Only CSV, Excel, .csv.gz and .zip files are supported")
         
         # Read and validate file size
         content = await file.read()
@@ -381,10 +425,10 @@ async def upload_dataset(file: UploadFile = File(...)):
             "selected_features": [],
             "pipeline_steps": [],
             "encoding_map": {},
+            "type_overrides": {},
             "created_at": datetime.now(),
         }
-        with sessions_lock:
-            sessions[session_id] = new_session
+        commit(session_id, new_session)
 
         logger.info(f"Session created: {session_id} | File: {filename} | Shape: {df.shape}")
         
@@ -508,6 +552,25 @@ def clean_dataset(body: dict):
             # ── STAGE 2: ML preprocessing (encoding + scaling) for feature selection ─
             ml_df = df.copy()
 
+            # --- Dates and free text -> numeric features (applied to ml_df only) ---
+            dt_cols = [c for c in (config.get("datetime") or []) if c in ml_df.columns]
+            if dt_cols:
+                step = {"module": "datetime", "method": "parts", "columns": dt_cols, "params": {}}
+                ml_df = IDCFSSPipeline([step]).fit_transform(ml_df)
+                steps.append(step)
+                log.append({"step": "Date features", "column": ", ".join(dt_cols[:3]) + ("..." if len(dt_cols) > 3 else ""),
+                            "strategy": "year, month, day, weekday", "detail": f"{len(dt_cols)} date column(s) expanded (ML only)"})
+            text_cfg = config.get("text") or {}
+            for method in ("basic", "tfidf"):
+                tcols = [c for c, m in text_cfg.items() if str(m).lower() == method and c in ml_df.columns]
+                if tcols:
+                    step = {"module": "text", "method": method, "columns": tcols, "params": {}}
+                    ml_df = IDCFSSPipeline([step]).fit_transform(ml_df)
+                    steps.append(step)
+                    log.append({"step": "Text features", "column": ", ".join(tcols[:3]) + ("..." if len(tcols) > 3 else ""),
+                                "strategy": "length + word count" + (" + top words" if method == "tfidf" else ""),
+                                "detail": f"{len(tcols)} text column(s) turned into numbers (ML only)"})
+
             # --- Categorical Encoding (applied to ml_df only) ---
             encoder = CategoricalEncoder()
             for col, strategy in (config.get("encoding") or {}).items():
@@ -543,7 +606,7 @@ def clean_dataset(body: dict):
                     steps.append({"module": "scaling", "method": scale_method, "columns": valid_cols, "params": {}})
 
             # ── Profile is based on export_df so column types stay readable ────────
-            cleaned_profile = DataProfiler(export_df).get_profile()
+            cleaned_profile = DataProfiler(export_df, session.get("type_overrides")).get_profile()
 
             session["export_df"] = export_df          # human-readable → download
             session["ml_df"] = ml_df                  # encoded+scaled → feature selection
@@ -556,6 +619,8 @@ def clean_dataset(body: dict):
             # a fresh clean invalidates any earlier feature selection
             session["feature_importance"] = {}
             session["selected_features"] = []
+            session["split"] = None            # an earlier split used the old settings
+            commit(session_id, session)
 
             logger.info(
                 f"Dataset cleaned: {session_id} | Steps: {len(log)} "
@@ -662,6 +727,8 @@ def select_features(body: dict):
             session["feature_importance"] = importance
             session["selected_features"] = selected_features
             session["target_column"] = target_col
+            session["split"] = None
+            commit(session_id, session)
             
             logger.info(f"Features selected: {session_id} | Method: {method} | Count: {len(selected_features)}")
 
@@ -681,6 +748,155 @@ def select_features(body: dict):
     except Exception as e:
         logger.error(f"Features endpoint error: {str(e)}\n{traceback.format_exc()}")
         raise HTTPException(status_code=500, detail="Internal server error during feature selection")
+
+
+# ===== COLUMN TYPE OVERRIDE =====
+def _convert_column(series: pd.Series, new_type: str) -> pd.Series:
+    if new_type == "numeric":
+        return pd.to_numeric(series, errors="coerce")
+    if new_type == "datetime":
+        try:
+            return pd.to_datetime(series, errors="coerce", format="mixed")
+        except (TypeError, ValueError):
+            return pd.to_datetime(series, errors="coerce")
+    # categorical / text: keep the original text, make whole-number floats read as 90210, not 90210.0
+    if pd.api.types.is_float_dtype(series) and series.dropna().mod(1).eq(0).all():
+        series = series.astype("Int64")
+    return series.astype(str).where(series.notna(), None).astype(object)
+
+
+@app.post("/retype")
+def change_column_type(body: dict):
+    """Tell IDCFSS what a column really is (for example a ZIP code is a category, not a number)."""
+    session_id = body.get("session_id")
+    session = get_session(session_id)
+    col, new_type = body.get("column"), str(body.get("type", "")).lower()
+    df = session["df"]
+    if col not in df.columns:
+        raise HTTPException(status_code=404, detail=f"Column '{col}' was not found.")
+    if new_type not in COLUMN_TYPES:
+        raise HTTPException(status_code=400, detail=f"Type must be one of: {', '.join(COLUMN_TYPES)}.")
+    converted = _convert_column(df[col], new_type)
+    lost = int(converted.isna().sum() - df[col].isna().sum())
+    if new_type in ("numeric", "datetime") and lost > 0.5 * max(1, int(df[col].notna().sum())):
+        raise HTTPException(status_code=400, detail=f"Most values in '{col}' cannot be read as {new_type}; the column was left unchanged.")
+    df = df.copy()
+    df[col] = converted
+    session["df"] = df
+    overrides = dict(session.get("type_overrides") or {})
+    overrides[col] = new_type
+    session["type_overrides"] = overrides
+    session["profile"] = DataProfiler(df, overrides).get_profile()
+    # everything computed from the old types is out of date
+    for key in ("export_df", "ml_df", "cleaned_df", "cleaned_profile", "split"):
+        session[key] = None
+    session.update(cleaning_log=[], pipeline_steps=[], feature_importance={}, selected_features=[], encoding_map={})
+    commit(session_id, session)
+    return {"session_id": session_id, "profile": session["profile"], "preview": df_to_safe_dict(df),
+            "columns": df.columns.tolist(), "values_lost": max(0, lost)}
+
+
+# ===== LEAK-FREE SPLIT AND QUICK BASELINE MODEL =====
+def _build_split(session: Dict[str, Any], cfg: Dict[str, Any]) -> Dict[str, Any]:
+    """Split the RAW rows first, then learn the cleaning rules from the training rows only."""
+    target = cfg.get("target_column") or session.get("target_column")
+    if not target:
+        raise ml_tools.MLError("Choose a target column first.")
+    raw = session["df"]
+    if target not in raw.columns:
+        raise ml_tools.MLError(f"Target column '{target}' was not found.")
+    task = ml_tools.detect_task(raw[target].dropna(), str(cfg.get("task", "auto")).lower())
+    imbalance = str(cfg.get("imbalance", "none")).lower()
+    if imbalance not in ml_tools.IMBALANCE_STRATEGIES:
+        raise ml_tools.MLError(f"imbalance must be one of: {', '.join(sorted(ml_tools.IMBALANCE_STRATEGIES))}.")
+    try:
+        test_size = float(cfg.get("test_size", 0.2))
+        seed = int(cfg.get("random_state", 42))
+    except (TypeError, ValueError):
+        raise ml_tools.MLError("test_size and random_state must be numbers.")
+    train_raw, test_raw, info = ml_tools.split_raw(raw, target, task, test_size, bool(cfg.get("stratify", True)), seed)
+
+    steps = [dict(s) for s in session.get("pipeline_steps", [])]
+    selected = list(session.get("selected_features") or [])
+    if selected and cfg.get("use_selected_features", True):
+        steps.append({"module": "feature_selection", "method": "select",
+                      "columns": selected + ([target] if target not in selected else []), "params": {}})
+    pipe = IDCFSSPipeline(steps)
+    train_ml = pipe.fit_transform(train_raw)          # learned from training rows only
+    test_ml = pipe.transform(test_raw)                # re-uses what was learned: no leakage
+    before = ml_tools.class_counts(train_ml[target]) if task == "classification" and target in train_ml else None
+    train_final = ml_tools.resample(train_ml, target, imbalance, seed) if task == "classification" and target in train_ml else train_ml
+    after = ml_tools.class_counts(train_final[target]) if before is not None else None
+    return {"train": train_final, "test": test_ml, "target": target, "task": task, "imbalance": imbalance, "seed": seed,
+            "summary": {"task": task, "target": target, "train_rows": int(len(train_final)), "test_rows": int(len(test_ml)),
+                        "train_rows_before_balancing": int(len(train_ml)),
+                        "rows_dropped_from_training": int(len(train_raw) - len(train_ml)),
+                        "rows_without_target": info["rows_without_target"], "stratified": info["stratified"],
+                        "columns": train_final.columns.tolist(), "imbalance": imbalance,
+                        "class_counts_before": before, "class_counts_after": after,
+                        "note": "Cleaning rules were learned from the training rows only and then applied to the test rows."}}
+
+
+@app.post("/split")
+def split_dataset(body: dict):
+    session_id = body.get("session_id")
+    session = get_session(session_id)
+    try:
+        result = _build_split(session, body.get("config") or {})
+    except ml_tools.MLError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    session["split"] = result
+    commit(session_id, session)
+    return {"session_id": session_id, **result["summary"]}
+
+
+@app.post("/baseline")
+def baseline_model(body: dict):
+    """Train a quick model on the training rows and score it on the held-out rows."""
+    session_id = body.get("session_id")
+    session = get_session(session_id)
+    cfg = body.get("config") or {}
+    try:
+        split = _build_split(session, cfg)
+        out = ml_tools.run_baseline(split["train"], split["test"], split["target"], split["task"],
+                                    str(cfg.get("model", "random_forest")).lower(), split["imbalance"], split["seed"])
+    except ml_tools.MLError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    session["split"] = split
+    commit(session_id, session)
+    return {"session_id": session_id, "split": split["summary"], **out}
+
+
+# ===== BEFORE / AFTER COMPARISON =====
+@app.get("/compare/{session_id}")
+def compare_column(session_id: str, column: str):
+    session = get_session(session_id)
+    before, after = session["df"], session.get("export_df")
+    if after is None:
+        raise HTTPException(status_code=400, detail="Run the cleaning step first.")
+    if column not in before.columns:
+        raise HTTPException(status_code=404, detail=f"Column '{column}' was not found.")
+    if column not in after.columns:
+        return {"column": column, "removed": True}
+    b, a = before[column], after[column]
+    out = {"column": column, "rows_before": int(len(b)), "rows_after": int(len(a)),
+           "missing_before": int(b.isna().sum()), "missing_after": int(a.isna().sum())}
+    if pd.api.types.is_numeric_dtype(b) and pd.api.types.is_numeric_dtype(a) and not pd.api.types.is_bool_dtype(b):
+        both = pd.concat([b.dropna(), a.dropna()]).astype(float)
+        if both.empty:
+            return {**out, "type": "numeric", "edges": [], "before": [], "after": []}
+        edges = np.histogram_bin_edges(both, bins=20)
+        hb, _ = np.histogram(b.dropna().astype(float), bins=edges)
+        ha, _ = np.histogram(a.dropna().astype(float), bins=edges)
+        stat = lambda x: {"mean": None if x.dropna().empty else round(float(x.mean()), 4),
+                          "std": None if x.dropna().size < 2 else round(float(x.std()), 4)}
+        return {**out, "type": "numeric", "edges": [round(float(e), 4) for e in edges], "before": hb.tolist(),
+                "after": ha.tolist(), "stats_before": stat(b), "stats_after": stat(a)}
+    top = pd.concat([b.astype(str), a.astype(str)]).value_counts().head(8).index
+    cnt = lambda x: x.astype(str).value_counts()
+    cb, ca = cnt(b), cnt(a)
+    return {**out, "type": "categorical", "labels": [str(t) for t in top],
+            "before": [int(cb.get(t, 0)) for t in top], "after": [int(ca.get(t, 0)) for t in top]}
 
 
 @app.get("/report/{session_id}", response_class=HTMLResponse)
@@ -707,23 +923,39 @@ async def get_report(session_id: str):
 
 
 @app.get("/download/{session_id}")
-async def download_cleaned(session_id: str, format: str = "csv"):
-    """Download the cleaned (human-readable) dataset as CSV or XLSX."""
+async def download_cleaned(session_id: str, format: str = "csv", part: str = "cleaned", safe: bool = True):
+    """
+    Download the cleaned (human-readable) dataset as CSV or XLSX.
+
+    part=train|test gives the ML-ready (encoded and scaled) split made in step 5.
+    safe=true (default) stops spreadsheet programs from running text that starts with = + - @ as a formula.
+    """
     try:
         session = get_session(session_id)
         if format not in ["csv", "xlsx"]:
             raise HTTPException(status_code=400, detail="Format must be 'csv' or 'xlsx'")
 
-        # Always export the human-readable version (original categorical text preserved,
-        # no encoding or scaling applied).  Fall back to raw df if cleaning hasn't run yet.
-        df = session.get("export_df")
-        if df is None:
-            df = session.get("cleaned_df")
-        if df is None:
-            df = session.get("df")
-        
+        if part not in ("cleaned", "train", "test"):
+            raise HTTPException(status_code=400, detail="part must be 'cleaned', 'train' or 'test'")
+        if part != "cleaned":
+            split = session.get("split")
+            if not split:
+                raise HTTPException(status_code=400, detail="Create a train/test split first (step 5).")
+            df = split[part]
+        else:
+            # Always export the human-readable version (original categorical text preserved,
+            # no encoding or scaling applied).  Fall back to raw df if cleaning hasn't run yet.
+            df = session.get("export_df")
+            if df is None:
+                df = session.get("cleaned_df")
+            if df is None:
+                df = session.get("df")
+
         if df is None:
             raise HTTPException(status_code=400, detail="No dataset available in session")
+        if safe:
+            df = spreadsheet_safe(df)
+        stem = "idcfss_cleaned" if part == "cleaned" else f"idcfss_{part}_ml_ready"
 
         try:
             if format == "xlsx":
@@ -735,7 +967,7 @@ async def download_cleaned(session_id: str, format: str = "csv"):
                 return StreamingResponse(
                     output,
                     media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                    headers={"Content-Disposition": 'attachment; filename="idcfss_cleaned.xlsx"'}
+                    headers={"Content-Disposition": f'attachment; filename="{stem}.xlsx"'}
                 )
             else:
                 output = io.StringIO()
@@ -746,7 +978,7 @@ async def download_cleaned(session_id: str, format: str = "csv"):
                 return StreamingResponse(
                     io.BytesIO(content),
                     media_type="text/csv",
-                    headers={"Content-Disposition": 'attachment; filename="idcfss_cleaned.csv"'}
+                    headers={"Content-Disposition": f'attachment; filename="{stem}.csv"'}
                 )
         except Exception as e:
             logger.error(f"Export error for {session_id}: {str(e)}")
@@ -810,8 +1042,7 @@ async def download_pipeline(session_id: str, format: str = "json"):
 async def delete_session(session_id: str):
     """Delete a session and its data immediately."""
     try:
-        with sessions_lock:
-            existed = sessions.pop(session_id, None) is not None
+        existed = store.delete(session_id)
         if existed:
             logger.info("Session deleted")
             return {"status": "deleted", "session_id": session_id}

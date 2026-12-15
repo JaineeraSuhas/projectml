@@ -32,34 +32,23 @@ The backend is highly modularized inside the `backend/modules/` directory:
 
 ---
 
-## 🚀 Suggested Enhancements (V2 Roadmap)
+## Roadmap
 
-While IDCFSS v1.0 is highly functional, here are several high-impact enhancements to take the project to a production-ready enterprise level:
+### Done in v2
+- **Reusable, leak-free pipeline.** One engine (`pipeline_engine.py`) learns from training data and cleans new data; the exported script contains it, so the script and the website behave identically.
+- **Train/test split, class-imbalance handling and a quick baseline model** (random forest or linear), with a plain-language verdict against a "no skill" guess.
+- **Dates and free text** become model-ready numbers; **column types can be corrected** by the user.
+- **Before/after charts**, **undo/redo**, and **saving/loading settings**.
+- **Safe downloads** (spreadsheet formula injection) and **compressed uploads** (`.csv.gz`, `.zip`) with zip-bomb and memory guards.
+- **Pluggable session storage:** memory (default), disk (shared folder) or Redis, so several workers or copies can run.
+- Security and operations: escaped output, rate limits, security headers, session expiry, deletion when the visitor leaves, health endpoint.
+- **Quality:** unit, API and real-browser tests, run by GitHub Actions on every push; MIT licence; screenshots.
 
-### 1. Robust Storage & Persistence
-- **Current Limitation:** Sessions and datasets are stored in the server's RAM (`sessions` dictionary). If the server restarts, all user data is lost. Furthermore, large files will consume all available memory and crash the server.
-- **Enhancement:** Integrate a Database (like **PostgreSQL** or **MongoDB**) to track user sessions. Store the actual datasets in Cloud Object Storage (like **AWS S3** or **Google Cloud Storage**) or the local filesystem instead of RAM.
-
-### 2. Asynchronous Background Jobs
-- **Current Limitation:** Uploading and cleaning very large datasets blocks the API response. If processing takes longer than the HTTP timeout (usually 30-60s), the frontend will crash or show an error.
-- **Enhancement:** Implement a task queue system using **Celery and Redis**. When a user uploads data, return an immediate `task_id` and have the frontend poll for progress percentages.
-
-### 3. Interactive Data Visualization (EDA)
-- **Current Limitation:** The platform provides statistics but relies heavily on text/tables for profiling.
-- **Enhancement:** Integrate a graphing library like **Plotly.js** or **Apache ECharts** on the frontend. Automatically generate Correlation Heatmaps, Feature Distribution Histograms, and Box Plots for outliers so users can *see* their data.
-
-### 4. AutoML Baseline Training
-- **Current Limitation:** The system stops at Feature Selection.
-- **Enhancement:** Add an "AutoML" step at the end. Once the data is cleaned and features are selected, allow the user to click "Train Baseline Model". The backend can run a quick GridSearch over a Random Forest or Logistic Regression model and return the Accuracy/F1-Score, proving that the cleaning actually improved the data.
-
-### 5. User Authentication
-- **Current Limitation:** Anyone can upload data, and there is no concept of a "User Account".
-- **Enhancement:** Add **JWT Authentication** (or Firebase Auth). Allow users to log in, save their cleaned datasets securely, view a history of their past pipelines, and pick up where they left off.
-
-### 6. Pipeline Drag-and-Drop Builder
-- **Current Limitation:** The pipeline is executed in a linear, step-by-step wizard.
-- **Enhancement:** Build a node-based visual pipeline editor (similar to Alteryx or KNIME) using a library like `React Flow`, where users can drag and connect nodes (e.g., "Load CSV" -> "Drop Nulls" -> "Scale").
-
-### 7. Containerization (Docker)
-- **Current Limitation:** Requires manual environment setup and dependency installation.
-- **Enhancement:** Write a `Dockerfile` and `docker-compose.yml` to package both the FastAPI backend and static frontend. This allows anyone to deploy the platform anywhere with a single `docker-compose up` command.
+### Still open
+1. **Disk-backed processing for very large files.** Datasets still have to fit in memory (about 400 MB by default). Real "big data" needs chunked or out-of-core processing (for example Polars or DuckDB).
+2. **Background jobs for slow work.** Long feature selection or baseline runs block a request. A task queue (Celery or RQ with Redis) with progress polling would remove timeouts.
+3. **More charts.** Correlation heatmap, box plots for outliers and a missing-value map.
+4. **Model tuning.** The baseline is deliberately quick. Cross-validation, hyper-parameter search and SMOTE-style synthetic oversampling (needs `imbalanced-learn`) could be added.
+5. **Accounts.** Logging in to keep datasets, settings and pipelines between visits.
+6. **A visual pipeline builder** (drag and connect steps) instead of the five-step wizard.
+7. **Shared rate limits.** Limits are currently counted per server copy; with Redis they could be shared.

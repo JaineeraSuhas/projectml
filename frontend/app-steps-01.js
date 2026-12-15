@@ -67,7 +67,7 @@ function tplUpload() {
       <div class="font-disp" style="font-size:24px; margin-bottom:8px;">DROP DATASET HERE</div>
       <div class="label-small mb-24">SUPPORTS CSV AND EXCEL UP TO 100MB</div>
       <button class="btn" onclick="document.getElementById('file-input').click()">BROWSE FILES</button>
-      <input type="file" id="file-input" accept=".csv,.xlsx,.xls"/>
+      <input type="file" id="file-input" accept=".csv,.xlsx,.xls,.gz,.zip"/>
     </div>
     
     <div class="testimonial-container" style="position: relative; width: 100%; max-width: 1024px; margin: 0 auto; min-height: 80vh; display: flex; align-items: center; justify-content: center; overflow: hidden; background: transparent; padding-top: 64px;">
@@ -475,8 +475,8 @@ function bindUpload() {
 }
 
 async function doUpload(file) {
-  if (!file.name.match(/\.(csv|xlsx|xls)$/i)) {
-    snack('Please upload a CSV or Excel file', 'error');
+  if (!file.name.match(/\.(csv|xlsx|xls|gz|zip)$/i)) {
+    snack('Please upload a CSV, Excel, .csv.gz or .zip file', 'error');
     return;
   }
   showLoading('UPLOADING DATASET', `PARSING ${file.name}`);
@@ -520,7 +520,7 @@ function tplProfile() {
       
     return `<tr>
       <td><span style="font-weight:600">${esc(col)}</span></td>
-      <td><span style="text-transform:uppercase; font-size:10px; letter-spacing:0.1em;">${info.inferred_type}</span></td>
+      <td>${typeSelect(col, info)}</td>
       <td>${info.missing > 0 ? `<span>${info.missing} (${info.missing_pct}%)</span>` : '<span class="text-muted">NONE</span>'}</td>
       <td style="font-size:12px">${info.unique}</td>
       <td style="font-size:12px">${statsHtml}</td>

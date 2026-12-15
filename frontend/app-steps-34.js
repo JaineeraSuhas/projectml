@@ -49,6 +49,7 @@ function tplFeatures() {
   }
 
   return `
+    ${tplBeforeAfter()}
     <div style="display:flex; justify-content:space-between; align-items:flex-end; margin-bottom:48px;">
       <div>
         <h2 class="font-disp" style="font-size:48px;">FEATURE SELECTION</h2>
@@ -98,6 +99,7 @@ function tplFeatures() {
         `}
       </div>
     </div>
+    ${tplMLPanel()}
   `;
 }
 
@@ -124,6 +126,7 @@ async function runFeatureSelection() {
     const d = await r.json();
     S.featureImportance = d.feature_importance;
     S.selectedFeatures = d.selected_features;
+    S.split = null; S.baseline = null;
     
     hideLoading();
     snack(`Selected top ${S.selectedFeatures.length} features`);
@@ -172,6 +175,8 @@ function tplExport() {
       </div>
     </div>
     
+    ${tplExportExtras()}
+
     <div style="text-align:center; margin-top:80px;">
       <button class="btn btn-text" onclick="startOver()">START NEW SESSION</button>
     </div>
