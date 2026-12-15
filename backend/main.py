@@ -159,7 +159,13 @@ app = FastAPI(
 )
 
 # ===== CORS =====
-_origins = [o.strip() for o in os.getenv("ALLOWED_ORIGINS", "*").split(",") if o.strip()]
+def parse_origins(raw):
+    """ALLOWED_ORIGINS -> list. A blank value means "any website" (the default); a trailing / is ignored."""
+    items = [o.strip().rstrip("/") for o in (raw or "").split(",") if o.strip()]
+    return items or ["*"]
+
+
+_origins = parse_origins(os.getenv("ALLOWED_ORIGINS"))
 _origin_regex = os.getenv("ALLOWED_ORIGIN_REGEX") or None     # e.g. https://.*\.vercel\.app for preview deployments
 app.add_middleware(
     CORSMiddleware,

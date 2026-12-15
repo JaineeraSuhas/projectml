@@ -2,11 +2,14 @@
 
    Where does the backend (the Python server) live?
 
-   ""  (empty)  = at the same address that served this page. Use this when one server
-                  hosts everything, or when you run it on your own computer.
-   "https://..." = a separate address. Use this when the website is hosted on Vercel and
-                  the Python backend runs somewhere else (Render, Railway, ...).
+   On your own computer, or when one server hosts both the website and the API, the backend is at
+   the same address as this page, so nothing needs to be set (the empty string "").
 
-   Example:  window.IDCFSS_API = "https://idcfss-api.onrender.com";
+   When the website is hosted separately (for example on Vercel), it talks to the backend here.
+   Change BACKEND if you move the backend to another address.
 */
-window.IDCFSS_API = "";
+(function () {
+  var BACKEND = "https://idcfss-api.onrender.com";
+  var local = ["localhost", "127.0.0.1", "[::1]", ""].indexOf(location.hostname) !== -1;
+  window.IDCFSS_API = local ? "" : BACKEND;
+})();

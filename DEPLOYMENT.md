@@ -32,10 +32,11 @@ The free plan sleeps when idle; the first visit afterwards takes about a minute 
 
 ## Step 2: tell the website where the backend is
 
-Edit [`frontend/config.js`](frontend/config.js) and commit it:
+Put the backend's address in [`frontend/config.js`](frontend/config.js) (the `BACKEND` line) and commit it.
+The website uses that address everywhere except on your own computer, where it uses the local server:
 
 ```js
-window.IDCFSS_API = "https://idcfss-api.onrender.com";
+var BACKEND = "https://idcfss-api.onrender.com";
 ```
 
 ## Step 3: the website on Vercel

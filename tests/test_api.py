@@ -103,7 +103,8 @@ def test_frontend_found_in_container_layout(tmp_path):
 
 def test_frontend_config_defaults_to_same_origin(client):
     cfg = client.get("/static/config.js")
-    assert cfg.status_code == 200 and 'window.IDCFSS_API = ""' in cfg.text
+    assert cfg.status_code == 200 and "window.IDCFSS_API" in cfg.text
+    assert '"localhost"' in cfg.text and '"127.0.0.1"' in cfg.text                      # local runs use the same address
     html = client.get("/").text
     assert html.index("/static/config.js") < html.index("/static/app-core.js")   # must load first
 
@@ -116,6 +117,16 @@ def test_cors_allows_a_separately_hosted_website(client):
     assert r.headers["access-control-allow-origin"] in ("*", "https://idcfss.vercel.app")
     r = client.post("/clean", json={"session_id": "x", "config": {}}, headers={"Origin": "https://idcfss.vercel.app"})
     assert "access-control-allow-origin" in r.headers                          # even on error replies
+
+
+@pytest.mark.parametrize("raw, expected", [
+    (None, ["*"]), ("", ["*"]), ("   ", ["*"]), (",", ["*"]), ("*", ["*"]),
+    ("https://idcfss.vercel.app", ["https://idcfss.vercel.app"]),
+    ("https://idcfss.vercel.app/", ["https://idcfss.vercel.app"]),                       # a trailing slash must not break it
+    (" https://a.dev , https://b.dev/ ", ["https://a.dev", "https://b.dev"]),
+])
+def test_allowed_origins_parsing(raw, expected):
+    assert main.parse_origins(raw) == expected
 
 
 # ------------------------------------------------------------ happy path
