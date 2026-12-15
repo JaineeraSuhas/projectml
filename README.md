@@ -29,13 +29,7 @@ uvicorn main:app --reload
 
 Open **http://localhost:8000**. The server serves both the website and the API.
 
-With Docker:
-
-```bash
-docker compose up --build
-```
-
-To put it on the internet for everyone, see **[DEPLOYMENT.md](DEPLOYMENT.md)**.
+To put it on the internet for everyone (website on Vercel, backend on Render), see **[DEPLOYMENT.md](DEPLOYMENT.md)**.
 
 ## Use the exported pipeline
 
@@ -58,7 +52,8 @@ column). The CSV you download from the website is the *human-readable* version (
 | `SESSION_TIMEOUT` | `3600` | Seconds idle before a dataset is deleted |
 | `RATE_LIMIT_PER_MIN` / `UPLOAD_LIMIT_PER_MIN` | `120` / `10` | Per client IP |
 | `TRUST_PROXY` | `false` | `true` behind a proxy/load balancer so limits use the real client IP |
-| `ALLOWED_ORIGINS` | `*` | Comma-separated origins allowed to call the API |
+| `ALLOWED_ORIGINS` | `*` | Websites allowed to call the API (comma-separated). Set to your Vercel address in production |
+| `ALLOWED_ORIGIN_REGEX` | — | Optional pattern, e.g. `https://idcfss.*\.vercel\.app` for preview deployments |
 | `LOG_LEVEL` | `INFO` | Logging level |
 
 ## API
@@ -88,10 +83,11 @@ backend/
   main.py                 FastAPI app: website, API, limits, sessions
   modules/                profiler, missing_handler, outlier_detector, encoder, scaler,
                           feature_selector, report_generator, pipeline_exporter
-frontend/                 the website (plain HTML / CSS / JavaScript, no build step)
+frontend/                 the website (plain HTML / CSS / JavaScript, no build step);
+                          config.js says where the backend lives
 tests/                    module tests + end-to-end API tests
 examples/sample.csv       a small file to try
-Dockerfile, docker-compose.yml, render.yaml, Procfile    deployment
+vercel.json, render.yaml, Procfile        deployment (website on Vercel, backend on Render/Railway)
 ```
 
 ## Tests

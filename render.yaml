@@ -1,12 +1,19 @@
-# One-click deploy on Render: New > Blueprint > pick this repo.
+# Backend on Render: New > Blueprint > pick this repo.
+# (The website itself can live on Vercel, see DEPLOYMENT.md.)
 services:
   - type: web
-    name: idcfss
-    runtime: docker
+    name: idcfss-api
+    runtime: python
     plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: cd backend && uvicorn main:app --host 0.0.0.0 --port $PORT --workers 1 --proxy-headers --forwarded-allow-ips='*'
     healthCheckPath: /health
     envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.8
       - key: ENVIRONMENT
         value: production
-      - key: TRUST_PROXY        # Render puts a proxy in front; use the real client IP for rate limits
+      - key: TRUST_PROXY          # Render sits behind a proxy: use the real visitor IP for rate limits
         value: "true"
+      - key: ALLOWED_ORIGINS      # your Vercel address, e.g. https://idcfss.vercel.app (Render asks you for it)
+        sync: false

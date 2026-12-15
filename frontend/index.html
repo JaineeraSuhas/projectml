@@ -49,6 +49,7 @@
   <div class="loading-progress" id="loading-progress" style="margin-top: 24px; font-size: clamp(32px, 8vw, 80px); font-family: var(--font-disp); font-weight: 900; letter-spacing: 0.1em; color: var(--fg); text-shadow: 0 0 20px rgba(255,255,255,0.2);">0%</div>
 </div>
 
+<script src="/static/config.js"></script>
 <script src="/static/app-samples.js"></script>
 <script src="/static/app-core.js"></script>
 <script src="/static/app-steps-01.js"></script>
@@ -76,7 +77,7 @@
     renderNav();
     render();
     // show the server's real limits in the footer (falls back to the defaults above)
-    fetch('/health').then(r => r.ok ? r.json() : null).then(h => {
+    fetch(S.apiBase + '/health').then(r => r.ok ? r.json() : null).then(h => {
       if (!h || !h.limits) return;
       document.getElementById('lim-min').textContent = h.limits.session_minutes;
       document.getElementById('lim-mb').textContent = h.limits.max_file_mb;

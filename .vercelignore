@@ -1,0 +1,12 @@
+# Vercel only needs the website (frontend/). The Python backend runs elsewhere.
+backend
+tests
+examples
+.github
+*.md
+requirements*.txt
+Procfile
+render.yaml
+pytest.ini
+.python-version
+.env.example

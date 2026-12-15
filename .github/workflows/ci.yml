@@ -15,19 +15,3 @@ jobs:
       - run: pip install -r requirements-dev.txt
       - run: pytest -q
 
-  docker:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Build the image
-        run: docker build -t idcfss .
-      - name: Start it and check the website and health endpoint
-        run: |
-          docker run -d --name idcfss -p 8000:8000 idcfss
-          for i in $(seq 1 60); do curl -fs http://localhost:8000/health && break; sleep 2; done
-          curl -fs http://localhost:8000/health
-          curl -fs http://localhost:8000/ | grep -q "IDCFSS"
-          curl -fs http://localhost:8000/static/app-core.js > /dev/null
-      - name: Show logs if it failed
-        if: failure()
-        run: docker logs idcfss

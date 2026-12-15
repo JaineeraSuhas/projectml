@@ -101,6 +101,23 @@ def test_frontend_found_in_container_layout(tmp_path):
     assert mod.FRONTEND_DIR == (app_dir / "frontend").resolve()
 
 
+def test_frontend_config_defaults_to_same_origin(client):
+    cfg = client.get("/static/config.js")
+    assert cfg.status_code == 200 and 'window.IDCFSS_API = ""' in cfg.text
+    html = client.get("/").text
+    assert html.index("/static/config.js") < html.index("/static/app-core.js")   # must load first
+
+
+def test_cors_allows_a_separately_hosted_website(client):
+    """The website on Vercel calls this API from another origin: preflight must succeed."""
+    r = client.options("/upload", headers={"Origin": "https://idcfss.vercel.app",
+                                           "Access-Control-Request-Method": "POST"})
+    assert r.status_code == 200
+    assert r.headers["access-control-allow-origin"] in ("*", "https://idcfss.vercel.app")
+    r = client.post("/clean", json={"session_id": "x", "config": {}}, headers={"Origin": "https://idcfss.vercel.app"})
+    assert "access-control-allow-origin" in r.headers                          # even on error replies
+
+
 # ------------------------------------------------------------ happy path
 def test_full_flow(client):
     sid = upload(client)

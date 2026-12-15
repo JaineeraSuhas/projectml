@@ -5,6 +5,10 @@ const S={step:0,maxStep:0,sessionId:null,filename:null,profile:null,columns:[],p
 };
 
 function getApiBase() {
+  // A separate backend address from config.js wins (website on Vercel, API elsewhere).
+  const custom = String(window.IDCFSS_API || '').trim().replace(/\/+$/, '');
+  if (custom) return custom;
+
   // If served from same origin (production), use empty string
   const protocol = window.location.protocol;
   const hostname = window.location.hostname;

@@ -150,9 +150,11 @@ app = FastAPI(
 
 # ===== CORS =====
 _origins = [o.strip() for o in os.getenv("ALLOWED_ORIGINS", "*").split(",") if o.strip()]
+_origin_regex = os.getenv("ALLOWED_ORIGIN_REGEX") or None     # e.g. https://.*\.vercel\.app for preview deployments
 app.add_middleware(
     CORSMiddleware,
     allow_origins=_origins,
+    allow_origin_regex=_origin_regex,
     allow_credentials="*" not in _origins,   # credentials are never combined with a wildcard
     allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
     allow_headers=["Content-Type", "Authorization"],
