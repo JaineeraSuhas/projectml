@@ -280,7 +280,8 @@ def test_bad_uploads(client, monkeypatch):
     assert client.post("/upload", files={"file": ("x.txt", b"hello", "text/plain")}).status_code == 400
     assert client.post("/upload", files={"file": ("e.csv", b"", "text/csv")}).status_code == 400
     monkeypatch.setattr(main, "MAX_FILE_SIZE", 100)
-    assert client.post("/upload", files={"file": ("big.csv", b"a,b\n" + b"1,2\n" * 200, "text/csv")}).status_code == 413
+    big = client.post("/upload", files={"file": ("big.csv", b"a,b\n" + b"1,2\n" * 200, "text/csv")})
+    assert big.status_code == 413 and "compress" in big.json()["detail"]
     monkeypatch.setattr(main, "MAX_FILE_SIZE", 10_000_000)
     monkeypatch.setattr(main, "MAX_COLS", 3)
     assert client.post("/upload", files={"file": ("wide.csv", b"a,b,c,d\n1,2,3,4\n", "text/csv")}).status_code == 400

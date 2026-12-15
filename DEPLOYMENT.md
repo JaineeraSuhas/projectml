@@ -104,7 +104,19 @@ The disk and Redis backends keep each dataset until it expires, so size the disk
 
 * **Memory:** a pandas DataFrame takes several times its file size. Plan roughly **512 MB RAM** for the defaults
   (25 MB files, 40 sessions). On a smaller machine lower `MAX_FILE_SIZE`, `MAX_MEMORY_MB` and `MAX_SESSIONS`.
-* **Larger files:** compressed uploads (`.csv.gz`, `.zip`) let people send up to `MAX_UNCOMPRESSED_MB` of data
+* **Why 25 MB?** A CSV becomes a table in memory that is several times bigger than the file, and the free
+  Render plan has about 512 MB of memory in total. 25 MB keeps the server from running out of memory when a
+  few people use it at once. The limit protects the site; it is not a technical ceiling.
+* **Raising it:** in Render → your service → **Environment**, change these together, then redeploy:
+
+  | Instance memory | `MAX_FILE_SIZE` | `MAX_MEMORY_MB` | `MAX_UNCOMPRESSED_MB` | `MAX_SESSIONS` |
+  |---|---|---|---|---|
+  | 512 MB (free) | 25 (default) | 400 | 150 | 40 |
+  | 2 GB (paid) | 100 | 1200 | 500 | 20 |
+  | 4 GB (paid) | 200 | 2400 | 1000 | 20 |
+
+  Uploads go straight from the browser to this backend, so Vercel's own 4.5 MB limit does not apply.
+* **Larger files without paying:** compressed uploads (`.csv.gz`, `.zip`) let people send up to `MAX_UNCOMPRESSED_MB` of data
   through the `MAX_FILE_SIZE` limit. Raise `MAX_MEMORY_MB` only together with the instance's RAM.
 
 ## Troubleshooting

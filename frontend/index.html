@@ -83,6 +83,7 @@
     // show the server's real limits in the upload box (falls back to the defaults there)
     fetch(S.apiBase + '/health').then(r => r.ok ? r.json() : null).then(h => {
       const el = document.getElementById('upload-limits');
+      if (h && h.limits) S.limits = h.limits;
       if (h && h.limits && el) el.textContent = `CSV, EXCEL, .CSV.GZ OR .ZIP · UP TO ${h.limits.max_file_mb} MB · ${h.limits.max_rows.toLocaleString()} ROWS`;
     }).catch(() => {});
   });

@@ -475,6 +475,11 @@ async function doUpload(file) {
     snack('Please upload a CSV, Excel, .csv.gz or .zip file', 'error');
     return;
   }
+  const maxMb = S.limits && S.limits.max_file_mb;
+  if (maxMb && file.size > maxMb * 1024 * 1024) {      // refuse right away instead of after a long upload
+    snack(`${file.name} is ${(file.size / 1048576).toFixed(1)} MB and the limit is ${maxMb} MB. Tip: compress it as .zip or .csv.gz and upload that.`, 'error');
+    return;
+  }
   showLoading('UPLOADING DATASET', `PARSING ${file.name}`);
   try {
     const fd = new FormData();

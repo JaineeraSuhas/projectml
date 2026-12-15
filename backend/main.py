@@ -411,7 +411,7 @@ async def upload_dataset(file: UploadFile = File(...)):
         # Read and validate file size
         content = await file.read()
         if len(content) > MAX_FILE_SIZE:
-            raise HTTPException(status_code=413, detail=f"File exceeds {MAX_FILE_SIZE / 1024 / 1024:.0f}MB limit")
+            raise HTTPException(status_code=413, detail=f"File exceeds the {MAX_FILE_SIZE / 1024 / 1024:.0f} MB limit. Tip: compress it as .zip or .csv.gz and upload that.")
         
         if len(content) == 0:
             raise HTTPException(status_code=400, detail="Uploaded file is empty")

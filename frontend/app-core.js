@@ -1,5 +1,5 @@
 /* IDCFSS Core State & Utilities */
-const S={step:0,maxStep:0,sessionId:null,filename:null,profile:null,columns:[],preview:[],cleanedProfile:null,cleanedColumns:[],cleanedPreview:[],featureImportance:{},selectedFeatures:[],cleaningLog:[],missingConfig:{},outlierConfig:{},encodingConfig:{},scalingConfig:{method:'standard',columns:[]},dropDuplicates:true,targetColumn:null,featureMethod:'random_forest',nFeatures:10,datetimeCols:[],textConfig:{},split:null,baseline:null,compareCol:null,splitCfg:{test_size:0.2,imbalance:'none',model:'random_forest'},
+const S={step:0,maxStep:0,sessionId:null,filename:null,profile:null,columns:[],preview:[],cleanedProfile:null,cleanedColumns:[],cleanedPreview:[],featureImportance:{},selectedFeatures:[],cleaningLog:[],missingConfig:{},outlierConfig:{},encodingConfig:{},scalingConfig:{method:'standard',columns:[]},dropDuplicates:true,targetColumn:null,featureMethod:'random_forest',nFeatures:10,datetimeCols:[],textConfig:{},split:null,baseline:null,compareCol:null,splitCfg:{test_size:0.2,imbalance:'none',model:'random_forest'},limits:null,
   // Auto-detect API base for production deployment
   apiBase: getApiBase()
 };

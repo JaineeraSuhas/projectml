@@ -52,6 +52,12 @@ class TextScramble {
 }
 
 function initIntroLoader() {
+  // The animation covers the screen, so the page underneath must not scroll (or show a scrollbar) until it is gone.
+  const root = document.documentElement;
+  root.classList.add('intro-lock');
+  const unlock = () => root.classList.remove('intro-lock');
+  setTimeout(unlock, 20000);                       // safety net: never leave the page locked
+
   const loader = document.createElement('div');
   loader.id = 'intro-loader';
   loader.style.cssText = `
@@ -181,6 +187,7 @@ function initIntroLoader() {
         
         setTimeout(() => {
           loader.remove();
+          unlock();
         }, 1200);
       }, 800);
     });

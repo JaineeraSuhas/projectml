@@ -210,3 +210,29 @@ def test_a_visitor_with_old_cached_scripts_still_gets_a_working_page(browser, se
     assert errors == [], errors
     assert pg.evaluate("typeof S === 'object' && typeof tplUpload === 'function'")
     ctx.close()
+
+
+def test_no_scrollbar_behind_the_opening_animation(browser, server):
+    ctx = browser.new_context(viewport={"width": 1280, "height": 700})
+    pg = ctx.new_page()
+    pg.goto(server)
+    pg.wait_for_selector("#intro-loader")
+    assert pg.evaluate("getComputedStyle(document.documentElement).overflowY") == "hidden"      # nothing scrolls under the animation
+    assert pg.evaluate("window.innerWidth === document.documentElement.clientWidth")             # so no scrollbar takes space
+    pg.wait_for_selector("#intro-loader", state="detached", timeout=60000)
+    assert pg.evaluate("getComputedStyle(document.documentElement).overflowY") != "hidden"      # the page scrolls again afterwards
+    pg.mouse.wheel(0, 600)
+    pg.wait_for_function("window.scrollY > 0")
+    ctx.close()
+
+
+def test_too_big_file_is_refused_in_the_browser_without_uploading(page):
+    page.wait_for_function("S.limits !== null")
+    uploads = []
+    page.on("request", lambda r: uploads.append(r.url) if r.url.endswith("/upload") else None)
+    page.evaluate("S.limits.max_file_mb = 0.001")                       # pretend the limit is about 1 KB
+    page.set_input_files("#file-input", files=[{"name": "big.csv", "mimeType": "text/csv", "buffer": b"a,b\n" + b"1,2\n" * 2000}])
+    page.wait_for_selector(".snackbar.error")
+    text = page.inner_text(".snackbar.error").lower()
+    assert "limit is 0.001 mb" in text and "compress it" in text
+    assert uploads == []                                                 # nothing was sent to the server
