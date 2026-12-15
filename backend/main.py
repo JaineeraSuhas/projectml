@@ -1,7 +1,7 @@
 """
 IDCFSS - Main FastAPI Server
 Intelligent Data Cleaning & Feature Selection System
-Atria Institute of Technology, VTU Bangalore
+Built by Suhas Jaineera
 
 Serves the website (frontend/) and the JSON API. Sessions live in memory, so run a
 single worker process (see DEPLOYMENT.md).

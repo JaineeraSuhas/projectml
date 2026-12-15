@@ -3,7 +3,7 @@
 **Upload a CSV or Excel file, fix it, pick the features that matter, test a quick model, and take away a clean
 dataset *and* a Python pipeline you can reuse on new data without leaking information.**
 
-Atria Institute of Technology, VTU Bangalore · Author: Suhas Jaineera · [MIT licence](LICENSE)
+Built by Suhas Jaineera · [MIT licence](LICENSE)
 
 ![Cleaning screen](docs/screenshots/3-clean.png)
 
@@ -11,7 +11,7 @@ Atria Institute of Technology, VTU Bangalore · Author: Suhas Jaineera · [MIT l
 
 | Step | What you get |
 |---|---|
-| **1. Upload** | CSV, Excel (`.xlsx`, `.xls`), `.csv.gz` or `.zip`. Six built-in sample datasets to try it without a file. |
+| **1. Upload** | CSV, Excel (`.xlsx`, `.xls`), `.csv.gz` or `.zip`. The opening screen explains how the website works, what it has and why to use it. |
 | **2. Profile** | Quality score, missing values, duplicates, outliers. Dates and free-text columns are detected, and you can **correct any column's type** (a ZIP code is a category, not a number). |
 | **3. Clean** | Missing values (mean, median, mode, **KNN**, drop rows/column), outliers (IQR, Z-score, Isolation Forest → cap or remove), duplicates, encoding (label, one-hot, binary), scaling (standard, min-max, robust), **dates → year/month/day/weekday**, **text → length, word count, top words**. **Undo/redo**, and **save/load your settings** as a file. |
 | **4. Features** | **Before/after charts** of what cleaning changed. Rank features with Random Forest, XGBoost, Lasso, ANOVA, mutual information, correlation or variance. A **leak-free train/test split** (with options for rare classes) and a **quick baseline model** that tells you whether your data holds a real signal. |

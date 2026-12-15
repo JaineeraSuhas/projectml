@@ -1,12 +1,5 @@
 /* IDCFSS Step 0 - Upload & Step 1 - Profile (Minimal Aesthetic) */
 function tplUpload() {
-  const galleryCards = SAMPLES.map(s => `
-    <div class="sample-card" onclick="loadSampleById('${s.id}')">
-      <div class="sample-card-name">${s.name}</div>
-      <div class="sample-card-meta">${s.rows} rows / ${s.cols} cols / ${s.tag}</div>
-      <div class="sample-card-desc">${s.desc}</div>
-    </div>`).join('');
-
   return `
     <div class="hero" id="hero-section" style="position: relative; height: 90vh; min-height: 600px; overflow: hidden; border-bottom: 1px solid var(--fg); display: flex; flex-direction: column; justify-content: flex-start; padding: 40px 32px; background: var(--bg); transition: background 0.6s;">
       
@@ -65,7 +58,7 @@ function tplUpload() {
     
     <div class="upload-zone mb-24" id="upload-zone">
       <div class="font-disp" style="font-size:24px; margin-bottom:8px;">DROP DATASET HERE</div>
-      <div class="label-small mb-24">SUPPORTS CSV AND EXCEL UP TO 100MB</div>
+      <div class="label-small mb-24" id="upload-limits">CSV, EXCEL, .CSV.GZ OR .ZIP · UP TO 25 MB · 100,000 ROWS</div>
       <button class="btn" onclick="document.getElementById('file-input').click()">BROWSE FILES</button>
       <input type="file" id="file-input" accept=".csv,.xlsx,.xls,.gz,.zip"/>
     </div>
@@ -79,9 +72,9 @@ function tplUpload() {
       <div style="position: relative; display: flex; width: 100%; z-index: 10;">
         <!-- Left Col -->
         <div style="display: flex; flex-direction: column; align-items: center; justify-content: center; padding-right: 4rem; border-right: var(--rule);">
-          <span id="test-category" style="font-size: 12px; font-family: var(--font-sans); color: var(--fg); letter-spacing: 0.2em; text-transform: uppercase; writing-mode: vertical-rl; text-orientation: mixed; transition: opacity 0.4s;">EXPLORE</span>
+          <span id="test-category" style="font-size: 12px; font-family: var(--font-sans); color: var(--fg); letter-spacing: 0.2em; text-transform: uppercase; writing-mode: vertical-rl; text-orientation: mixed; transition: opacity 0.4s;">HOW IT WORKS</span>
           <div style="position: relative; height: 128px; width: 1px; background: rgba(13,13,13,0.15); margin-top: 32px;">
-            <div id="test-progress" style="position: absolute; top: 0; left: 0; width: 100%; background: var(--fg); transform-origin: top; transition: height 0.5s cubic-bezier(0.22, 1, 0.36, 1); height: 11.11%;"></div>
+            <div id="test-progress" style="position: absolute; top: 0; left: 0; width: 100%; background: var(--fg); transform-origin: top; transition: height 0.5s cubic-bezier(0.22, 1, 0.36, 1); height: 8.33%;"></div>
           </div>
         </div>
 
@@ -90,7 +83,7 @@ function tplUpload() {
           <div id="test-badge" style="margin-bottom: 32px; transition: opacity 0.4s, transform 0.4s;">
             <span style="display: inline-flex; align-items: center; gap: 8px; font-size: 12px; font-family: var(--font-sans); color: var(--fg); border: 1px solid rgba(13,13,13,0.15); border-radius: 9999px; padding: 4px 12px; text-transform: uppercase;">
               <span style="width: 6px; height: 6px; border-radius: 50%; background: #000;"></span>
-              <span id="test-company">Sample Dataset</span>
+              <span id="test-company">Step 1 of 5</span>
             </span>
           </div>
 
@@ -104,14 +97,14 @@ function tplUpload() {
             <div id="test-author-box" style="display: flex; align-items: center; gap: 16px; transition: opacity 0.4s, transform 0.4s; transition-delay: 0.2s;">
               <div id="test-author-line" style="width: 32px; height: 1px; background: var(--fg); transform-origin: left; transition: transform 0.6s; transition-delay: 0.3s;"></div>
               <div>
-                <p id="test-author" style="font-size: 16px; font-weight: 500; color: var(--fg); margin: 0;">Titanic Survival</p>
-                <p id="test-role" style="font-size: 14px; color: var(--fg-muted); margin: 0;">Classification | 25 rows</p>
+                <p id="test-author" style="font-size: 16px; font-weight: 500; color: var(--fg); margin: 0;">1 · Upload</p>
+                <p id="test-role" style="font-size: 14px; color: var(--fg-muted); margin: 0;">CSV, Excel, .csv.gz or .zip</p>
               </div>
             </div>
 
             <div style="display: flex; align-items: center; gap: 16px;">
-              <button id="test-action-btn" class="btn" style="border-radius: 99px; padding: 8px 16px; font-size: 10px; opacity: 1; transition: opacity 0.3s;" onclick="loadSampleById(window.testimonialsData[window.testActiveIndex].actionId)">
-                LOAD DATASET
+              <button id="test-action-btn" class="btn" style="border-radius: 99px; padding: 8px 16px; font-size: 10px; opacity: 1; transition: opacity 0.3s;" onclick="document.getElementById('file-input').click()">
+                CHOOSE A FILE
               </button>
               <button class="test-nav-btn" onclick="prevTestimonial()">
                 <svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M10 12L6 8L10 4"/></svg>
@@ -329,15 +322,18 @@ function bindUpload() {
 
   // --- Testimonial Logic ---
   window.testimonialsData = [
-    { category: "Explore", tag: "Sample Dataset", quote: "Passenger survival data — missing ages, categorical sex/embarked.", author: "Titanic Survival", role: "Classification | 25 rows / 10 cols", actionId: "titanic" },
-    { category: "Explore", tag: "Sample Dataset", quote: "Classic flower dataset — 3 species, all numeric, clean baseline.", author: "Iris Flowers", role: "Classification | 30 rows / 5 cols", actionId: "iris" },
-    { category: "Explore", tag: "Sample Dataset", quote: "Property pricing data — mixed types, missing values, outliers.", author: "House Prices", role: "Regression | 30 rows / 8 cols", actionId: "house" },
-    { category: "Explore", tag: "Sample Dataset", quote: "Patient health data — outliers in glucose and BMI, binary target.", author: "Diabetes", role: "Classification | 30 rows / 9 cols", actionId: "diabetes" },
-    { category: "Explore", tag: "Sample Dataset", quote: "HR dataset — job roles, departments, missing salary, churn target.", author: "Employee Attrition", role: "HR Analytics | 30 rows / 9 cols", actionId: "employees" },
-    { category: "Explore", tag: "Sample Dataset", quote: "Physicochemical wine properties — numeric features, outliers in acidity.", author: "Wine Quality", role: "Regression | 30 rows / 12 cols", actionId: "wine" },
-    { category: "Capabilities", tag: "Processing Engine", quote: "Mean, median, KNN, MICE, forward fill — choose per column.", author: "Missing Values", role: "Imputation & Handling", actionId: null },
-    { category: "Capabilities", tag: "Quality Control", quote: "IQR, Z-Score, Isolation Forest — remove, cap, or impute.", author: "Outlier Detection", role: "Anomaly Management", actionId: null },
-    { category: "Capabilities", tag: "Feature Eng.", quote: "Label, One-Hot, Binary, Target encoding.", author: "Smart Encoding", role: "Categorical Transformation", actionId: null }
+    {"category": "How it works", "tag": "Step 1 of 5", "quote": "Drop in a CSV or Excel file. It is read in memory and never saved.", "author": "1 · Upload", "role": "CSV, Excel, .csv.gz or .zip", "actionId": null},
+    {"category": "How it works", "tag": "Step 2 of 5", "quote": "See missing values, duplicates, outliers and a quality score at a glance.", "author": "2 · Profile", "role": "Fix a column's type if we guessed wrong", "actionId": null},
+    {"category": "How it works", "tag": "Step 3 of 5", "quote": "Choose how to fill gaps, treat outliers, encode and scale. Undo any change.", "author": "3 · Clean", "role": "Settings can be saved and reused", "actionId": null},
+    {"category": "How it works", "tag": "Step 4 of 5", "quote": "Compare before and after, rank the best features and try a quick model.", "author": "4 · Features and model", "role": "Rows are split first, so the test stays honest", "actionId": null},
+    {"category": "How it works", "tag": "Step 5 of 5", "quote": "Download clean data, train and test files, a report and a Python script.", "author": "5 · Export", "role": "Reuse the script on new data later", "actionId": null},
+    {"category": "What it has", "tag": "Missing values", "quote": "Mean, median, mode, KNN and more, chosen column by column.", "author": "Missing values", "role": "Imputation and handling", "actionId": null},
+    {"category": "What it has", "tag": "Outliers", "quote": "IQR, Z-score and Isolation Forest. Cap them or remove them.", "author": "Outlier detection", "role": "Anomaly management", "actionId": null},
+    {"category": "What it has", "tag": "Encoding", "quote": "Label, one-hot, binary and target encoding. Dates and text become numbers too.", "author": "Smart encoding", "role": "Categories, dates and text", "actionId": null},
+    {"category": "What it has", "tag": "No leakage", "quote": "A train and test split that learns the cleaning from the training rows only.", "author": "Honest testing", "role": "Nothing leaks from the test rows", "actionId": null},
+    {"category": "Why use it", "tag": "Saves time", "quote": "Stop rewriting the same cleaning code for every project.", "author": "Hours saved", "role": "The Python script is written for you", "actionId": null},
+    {"category": "Why use it", "tag": "Clear", "quote": "Every step is shown and explained, so you know what changed and why.", "author": "No black box", "role": "See the before and after", "actionId": null},
+    {"category": "Why use it", "tag": "Private", "quote": "Free, no sign-up. Your file is deleted as soon as you leave.", "author": "Private by design", "role": "Processed in memory only", "actionId": "upload"}
   ];
   window.testActiveIndex = 0;
   

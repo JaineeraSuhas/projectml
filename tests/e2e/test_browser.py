@@ -36,7 +36,6 @@ def upload(page, df):
 
 def test_visitor_journey(page, tmp_path):
     assert "IDCFSS" in page.title()
-    assert "minutes of inactivity" in page.inner_text(".site-footer").lower()
 
     # ---- upload + profile: types are detected and can be changed
     upload(page, dataset())
@@ -152,3 +151,42 @@ def test_data_is_deleted_when_the_visitor_leaves(page, server):
             break
         time.sleep(0.25)
     assert active() == before
+
+
+def test_footer_has_the_copyright_and_contact_logos_only(page):
+    foot = page.inner_text(".site-footer").lower()
+    assert "© 2026 idcfss. built by suhas" in foot
+    links = page.eval_on_selector_all(".site-footer a", "els => els.map(e => e.href)")
+    assert len(links) == 4
+    for needle in ("linkedin.com/in/suhas-jaineera", "discord.com/users/", "instagram.com/suhas.jaineera", "mailto:suhasjaineera@gmail.com"):
+        assert any(needle in l for l in links), needle
+    assert not any("github" in l for l in links)                         # no link to the code or GitHub
+    assert page.locator(".site-footer a svg").count() == 4               # logos, not text
+    assert "vtu" not in page.inner_text("body").lower()
+
+
+def test_opening_screen_explains_the_website_instead_of_offering_samples(page):
+    page.wait_for_selector("#intro-loader", state="detached", timeout=60000)
+    page.wait_for_selector("#test-quote .test-word")
+    assert "how it works" in page.inner_text("#test-category").lower()
+    assert page.locator("text=LOAD DATASET").count() == 0
+    assert "sample" not in page.inner_text("body").lower()
+    page.evaluate("clearInterval(window.testInterval)")                  # stop the automatic advance for a steady test
+    start = page.evaluate("window.testActiveIndex")
+    before = page.inner_text("#test-quote")
+    page.click(".test-nav-btn >> nth=1")                                 # next slide
+    page.wait_for_function(f"window.testActiveIndex === {(start + 1) % 12}")
+    page.wait_for_function("(b) => document.getElementById('test-quote').innerText.trim() !== '' && document.getElementById('test-quote').innerText !== b", arg=before)
+    assert page.inner_text("#test-quote") != before
+
+    seen = set()
+    for _ in range(12):                                                  # every slide has real content
+        seen.add(page.evaluate("window.testimonialsData[window.testActiveIndex].category"))
+        page.evaluate("nextTestimonial()")
+    assert seen == {"How it works", "What it has", "Why use it"}
+
+    page.evaluate("window.testActiveIndex = 10; nextTestimonial()")      # last slide: a button to choose a file
+    page.wait_for_function("document.getElementById('test-big-num').textContent.trim() === '12'")
+    page.wait_for_selector("#test-action-btn", state="visible")
+    assert "choose a file" in page.inner_text("#test-action-btn").lower()
+    assert "free, no sign-up" in page.evaluate("window.testimonialsData[11].quote").lower()

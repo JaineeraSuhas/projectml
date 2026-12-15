@@ -56,7 +56,7 @@ To also allow Vercel preview deployments, add `ALLOWED_ORIGIN_REGEX` = `https://
 
 ## Check that it works
 
-Open the Vercel address, click a sample dataset and go through all five steps, then download the CSV,
+Open the Vercel address, upload a small CSV and go through all five steps, then download the CSV,
 the Python script and open the quality report. The footer shows the live limits from the backend.
 
 ## Custom domain
