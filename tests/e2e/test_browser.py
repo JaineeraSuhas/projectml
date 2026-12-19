@@ -158,7 +158,7 @@ def test_footer_has_the_copyright_and_contact_logos_only(page):
     assert "© 2026 idcfss. built by suhas" in foot
     links = page.eval_on_selector_all(".site-footer a", "els => els.map(e => e.href)")
     assert len(links) == 4
-    for needle in ("linkedin.com/in/suhas-jaineera", "discord.com/users/", "instagram.com/suhas.jaineera", "mailto:suhasjaineera@gmail.com"):
+    for needle in ("linkedin.com/in/suhas-jaineera-7481b4330", "discord.com/users/", "instagram.com/suhas.jaineera", "mailto:suhasjaineera@gmail.com"):
         assert any(needle in l for l in links), needle
     assert not any("github" in l for l in links)                         # no link to the code or GitHub
     assert page.locator(".site-footer a svg").count() == 4               # logos, not text
